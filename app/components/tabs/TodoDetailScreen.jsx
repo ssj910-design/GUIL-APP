@@ -5,7 +5,7 @@
 // 담당자·지급사진·첨부파일·작업내역. 관리자는 ⋮ 메뉴의 "수정"으로 웹과 같은 항목을 전부 고칠 수
 // 있다(저장 규칙은 lib/todoEdit.js 공용). 기사는 보기 + 기존 기능(완료·재배정 요청·기한 연장·반납사진).
 import { useContext, useState } from "react";
-import { ArrowLeft, MoreVertical, Check, Lock, Repeat, X, PackageX } from "lucide-react";
+import { ArrowLeft, MoreVertical, Check, Lock, Repeat, X, PackageX, CalendarPlus } from "lucide-react";
 import { PrimaryButton, PhotoGrid, DDay, inputCls, MaterialRejectSheet } from "@/app/components/ui";
 import { SitesContext, UnitsContext, AuthContext } from "@/app/components/context";
 import { SiteSearchSelect, MultiPhotoUpload } from "@/app/components/formWidgets";
@@ -345,11 +345,26 @@ export function TodoDetailScreen({
               </button>
             )
           )}
+          {canRejectMaterial && (
+            <button
+              type="button"
+              onClick={() => setRejecting(true)}
+              className="w-full mb-3 flex items-center justify-center gap-1.5 border border-red-200 text-red-600 text-xs font-bold py-2.5 rounded-xl active:bg-red-50"
+            >
+              <PackageX size={13} strokeWidth={2.5} /> 자재 반려·반납
+            </button>
+          )}
 
           <Section
             label="기한"
             right={!isAdmin && onExtendDueDate && !todo.done ? (
-              <button type="button" onClick={() => { setExtendDate(todo.dueDate ?? ""); setExtendReason(""); setExtending(true); }} className="text-xs font-bold text-blue-600">연장</button>
+              <button
+                type="button"
+                onClick={() => { setExtendDate(todo.dueDate ?? ""); setExtendReason(""); setExtending(true); }}
+                className="flex items-center gap-1 text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1 active:bg-blue-100"
+              >
+                <CalendarPlus size={13} strokeWidth={2.5} /> 기한 연장
+              </button>
             ) : null}
           >
             <p className={`text-base font-bold ${overdue ? "text-red-600" : "text-slate-800"}`}>
@@ -427,15 +442,6 @@ export function TodoDetailScreen({
               <div className="text-xs font-bold px-3 py-3 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center gap-1">
                 <Lock size={12} /> {photoLocked ? "반납 사진 업로드 후 완료 가능" : isManualLike ? "완료 처리 불가" : "비용청구 시 자동완료"}
               </div>
-            )}
-            {canRejectMaterial && (
-              <button
-                type="button"
-                onClick={() => setRejecting(true)}
-                className="w-full mt-2 flex items-center justify-center gap-1.5 border border-red-300 text-red-600 text-xs font-bold py-3 rounded-xl active:bg-red-50"
-              >
-                <PackageX size={14} /> 자재 반려·반납
-              </button>
             )}
           </div>
         </div>
