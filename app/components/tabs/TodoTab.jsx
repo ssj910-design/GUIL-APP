@@ -62,7 +62,7 @@ function TodoCheckbox({ done, locked, onClick }) {
   return <button type="button" onClick={onClick} className="w-5 h-5 rounded-full border-2 border-slate-300 shrink-0" />;
 }
 
-export function TodoTab({ todos, setTodos, onExtendTodoDueDate, onRequestReassignTodo, onClearReassignRequest, onAssignTodo, onAdminToggle, onSaveTodoEdit, onDeleteTodoGroup, materialRequests, quoteRequests, focusTodoId, onFocusHandled }) {
+export function TodoTab({ todos, setTodos, onExtendTodoDueDate, onRequestReassignTodo, onClearReassignRequest, onAssignTodo, onAdminToggle, onSaveTodoEdit, onDeleteTodoGroup, onRejectMaterial, materialRequests, quoteRequests, focusTodoId, onFocusHandled }) {
   const { name: CURRENT_ENGINEER, engineerNames, role } = useContext(AuthContext);
   const [showDone, setShowDone] = useState(false);
   const [detailId, setDetailId] = useState(null);
@@ -176,6 +176,8 @@ export function TodoTab({ todos, setTodos, onExtendTodoDueDate, onRequestReassig
         onSaveEdit={role === "admin" ? onSaveTodoEdit : null}
         onDeleteGroup={role === "admin" ? onDeleteTodoGroup : null}
         billingReady={billingReady}
+        materialRequest={detailTodo.source === "material" ? materialRequests.find((r) => r.id === detailTodo.materialRequestId) : null}
+        onRejectMaterial={onRejectMaterial}
       />
     );
   }

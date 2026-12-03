@@ -3,7 +3,7 @@ import { ChevronRight, X, Plus, Search, PackageCheck, PackageX, AlertTriangle, C
 import { supabase } from "@/lib/supabaseClient";
 import { siteUnitList, realInstallPlace, unitIdFor, profileIdByName, handlePhoneInputChange, formatUnitLabel } from "@/lib/utils";
 import { TODAY_STR, QUOTE_STAGES, KIT_PARTS } from "@/lib/constants";
-import { PhotoThumb, PrimaryButton, Sheet, Field, inputCls, DrillHeader, SwipeSubtabTrack, SwipeIndicatorBar, PhoneLink, OverdueBanner } from "@/app/components/ui";
+import { PhotoThumb, PrimaryButton, Sheet, Field, inputCls, DrillHeader, SwipeSubtabTrack, SwipeIndicatorBar, PhoneLink, OverdueBanner, MaterialRejectSheet } from "@/app/components/ui";
 import { SitesContext, UnitsContext, AuthContext } from "@/app/components/context";
 import { SiteSearchSelect, MultiPhotoUpload } from "@/app/components/formWidgets";
 import { PhotoViewerSheet } from "@/app/components/tabs/SiteTab";
@@ -18,6 +18,7 @@ import { billingQuoteRef } from "@/lib/todoEdit";
 // 취소는 관리자가 아직 처리 전(자재: 승인대기, 견적: 요청접수)일 때만 — 그 이후엔 버튼 자체가 안 뜬다.
 function RequestDetailSheet({ target, onClose, onPhotoClick, todos, onCancelMaterialRequest, onCancelQuoteRequest }) {
   const { name: CURRENT_ENGINEER } = useContext(AuthContext);
+  const sites = useContext(SitesContext);
   const [cancelling, setCancelling] = useState(false);
   if (!target) return null;
   const { type, data } = target;
@@ -32,8 +33,10 @@ function RequestDetailSheet({ target, onClose, onPhotoClick, todos, onCancelMate
     ? (data.supplyPhotoUrls?.length ? data.supplyPhotoUrls : data.supplyPhotoUrl ? [data.supplyPhotoUrl] : [])
     : [];
   const cancelHandler = type === "material" ? onCancelMaterialRequest : type === "quote" ? onCancelQuoteRequest : null;
-  // 남이 올린 신청은 보기만 — 취소는 올린 기사 몫이다.
-  const cancelable = cancelHandler && data.engineer === CURRENT_ENGINEER
+  // 올린 기사 본인 또는 그 현장 담당기사면 취소할 수 있다(현장을 맡은 사람이 현장 상황을 안다).
+  const canAct = data.engineer === CURRENT_ENGINEER
+    || !!sites.find((s) => s.id === data.siteId)?.assignedEngineers?.includes(CURRENT_ENGINEER);
+  const cancelable = cancelHandler && canAct
     && ((type === "material" && data.status === "승인대기") || (type === "quote" && data.status === "요청접수"));
   async function handleCancelClick() {
     if (!(await confirmAsync("이 신청을 취소할까요? 취소 후엔 되돌릴 수 없습니다."))) return;
@@ -747,10 +750,6 @@ export function MaterialTab({ requests, onAddMaterialRequest, onCancelMaterialRe
   const [formToast, setFormToast] = useState(null); // { msg, ok } — 경고(기본)/성공(ok)
   function toastForm(msg, ok = false) { setFormToast({ msg, ok }); setTimeout(() => setFormToast(null), 2500); }
   const [rejectTarget, setRejectTarget] = useState(null);
-  const [rejectReason, setRejectReason] = useState("");
-  // 지급 후 반려는 둘 중 하나다 — 자재가 잘못 나와 다시 받아야 하는 건(wrong)과, 고객이 교체를
-  // 거부해 받은 자재를 그대로 반납하는 건(return). 관리자 쪽 처리가 재지급/반납확인으로 갈린다.
-  const [rejectKind, setRejectKind] = useState("wrong");
   const [photoViewer, setPhotoViewer] = useState(null);
   const [reqDetailTarget, setReqDetailTarget] = useState(null);
   const [showMaterialHistory, setShowMaterialHistory] = useState(false);
@@ -834,14 +833,6 @@ export function MaterialTab({ requests, onAddMaterialRequest, onCancelMaterialRe
     setForm({ siteId: "", units: [], parts: [emptyPartRow()], partsByUnit: {}, urgency: "일반", photos: [], note: "" });
     setMatStep(0);
     toastForm(newRequests.length > 1 ? `자재 신청 ${newRequests.length}건이 접수되었습니다` : "자재 신청이 접수되었습니다", true);
-  }
-
-  function submitReject() {
-    if (!rejectTarget || !rejectReason.trim()) return;
-    onReject(rejectTarget.id, rejectReason.trim(), rejectKind === "return" ? "return" : null);
-    setRejectTarget(null);
-    setRejectReason("");
-    setRejectKind("wrong");
   }
 
   // 이미 비용청구까지 끝난 건은 반려 불가 (연결된 할일이 완료 상태인 경우)
@@ -1180,11 +1171,9 @@ export function MaterialTab({ requests, onAddMaterialRequest, onCancelMaterialRe
                       </p>
                       {isBilled(r.id) ? (
                         <p className="text-[11px] text-slate-400 mt-1.5">비용청구 완료 · 반려 불가</p>
-                      ) : r.engineer !== CURRENT_ENGINEER ? (
-                        <p className="text-[11px] text-slate-400 mt-1.5">{r.engineer} 신청 건 · 반려는 신청한 기사가 합니다</p>
                       ) : (
                         <button
-                          onClick={() => { setRejectTarget(r); setRejectReason(""); setRejectKind("wrong"); }}
+                          onClick={() => setRejectTarget(r)}
                           className="w-full mt-2 flex items-center justify-center gap-1.5 border border-red-300 text-red-600 text-xs font-bold py-2 rounded-lg active:bg-red-50"
                         >
                           <PackageX size={13} /> 자재가 잘못 나왔어요 · 반려하기
@@ -1448,49 +1437,13 @@ export function MaterialTab({ requests, onAddMaterialRequest, onCancelMaterialRe
       />
 
       {rejectTarget && (
-        <Sheet title="자재 반려·반납" onClose={() => setRejectTarget(null)}>
-          <div className="bg-slate-100 rounded-xl p-3 mb-4">
-            <p className="text-sm font-bold text-slate-800">{rejectTarget.siteName} · {rejectTarget.part}</p>
-            <p className="text-[11px] text-slate-400 mt-0.5">{rejectTarget.suppliedDate} 지급</p>
-          </div>
-          <Field label="어떤 경우인가요?">
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { key: "wrong", label: "자재가 잘못 나옴", sub: "다시 받아야 함" },
-                { key: "return", label: "고객 변심·교체 취소", sub: "자재 반납" },
-              ].map((o) => (
-                <button
-                  key={o.key}
-                  type="button"
-                  onClick={() => setRejectKind(o.key)}
-                  className={`rounded-xl border px-3 py-2.5 text-left ${
-                    rejectKind === o.key ? "border-blue-600 bg-blue-50" : "border-slate-200 bg-white"
-                  }`}
-                >
-                  <p className={`text-xs font-bold ${rejectKind === o.key ? "text-blue-700" : "text-slate-700"}`}>{o.label}</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">{o.sub}</p>
-                </button>
-              ))}
-            </div>
-          </Field>
-          <Field label={rejectKind === "return" ? "반납 사유" : "반려 사유"}>
-            <textarea
-              className={inputCls}
-              rows={3}
-              placeholder={rejectKind === "return" ? "예: 고객이 교체를 취소했어요 (자재는 반납합니다)" : "예: 인버터 규격이 달라요 / 수량이 부족해요 등"}
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-            />
-          </Field>
-          <p className="text-[11px] text-slate-400 mb-4">
-            {rejectKind === "return"
-              ? "제출하면 이 건에 연결된 할 일이 취소되고, 자재 담당자에게 반납 확인 요청이 전달됩니다. 자재는 창고로 반납해주세요."
-              : "반려하면 이 건에 연결된 할 일이 취소되고, 자재 담당자에게 재지급 요청이 전달됩니다."}
-          </p>
-          <PrimaryButton disabled={!rejectReason.trim()} onClick={submitReject} tone="red">
-            {rejectKind === "return" ? "반납 제출" : "반려 제출"}
-          </PrimaryButton>
-        </Sheet>
+        <MaterialRejectSheet
+          siteName={rejectTarget.siteName}
+          part={rejectTarget.part}
+          suppliedDate={rejectTarget.suppliedDate}
+          onClose={() => setRejectTarget(null)}
+          onSubmit={(reason, kind) => onReject(rejectTarget.id, reason, kind)}
+        />
       )}
 
       <RequestDetailSheet

@@ -5,8 +5,8 @@
 // 담당자·지급사진·첨부파일·작업내역. 관리자는 ⋮ 메뉴의 "수정"으로 웹과 같은 항목을 전부 고칠 수
 // 있다(저장 규칙은 lib/todoEdit.js 공용). 기사는 보기 + 기존 기능(완료·재배정 요청·기한 연장·반납사진).
 import { useContext, useState } from "react";
-import { ArrowLeft, MoreVertical, Check, Lock, Repeat, X } from "lucide-react";
-import { PrimaryButton, PhotoGrid, DDay, inputCls } from "@/app/components/ui";
+import { ArrowLeft, MoreVertical, Check, Lock, Repeat, X, PackageX } from "lucide-react";
+import { PrimaryButton, PhotoGrid, DDay, inputCls, MaterialRejectSheet } from "@/app/components/ui";
 import { SitesContext, UnitsContext, AuthContext } from "@/app/components/context";
 import { SiteSearchSelect, MultiPhotoUpload } from "@/app/components/formWidgets";
 import { TodoHistory } from "@/app/components/TodoHistory";
@@ -85,8 +85,9 @@ export function TodoDetailScreen({
   onAddPhoto, onRemovePhoto,
   onRequestReassign, onClearReassignRequest, onExtendDueDate,
   onSaveEdit, onDeleteGroup, billingReady,
+  materialRequest, onRejectMaterial,
 }) {
-  const { profiles = [] } = useContext(AuthContext);
+  const { profiles = [], name: CURRENT_ENGINEER } = useContext(AuthContext);
   const sites = useContext(SitesContext);
   const units = useContext(UnitsContext);
   const isAdmin = role === "admin";
@@ -102,6 +103,7 @@ export function TodoDetailScreen({
   const [extending, setExtending] = useState(false);
   const [extendDate, setExtendDate] = useState(todo.dueDate ?? "");
   const [extendReason, setExtendReason] = useState("");
+  const [rejecting, setRejecting] = useState(false);
 
   const isGroup = group.length > 1;
   const multi = canHaveMultipleAssignees(todo);
@@ -109,6 +111,13 @@ export function TodoDetailScreen({
   const overdue = !groupDone && todo.dueDate && new Date(todo.dueDate) < new Date(TODAY_STR);
   const reqRow = group.find((m) => m.reassignRequested);
   const doneCount = group.filter((m) => m.done).length;
+  // 자재연동 할일은 여기서 바로 자재 반려·반납을 낼 수 있다 — 교체를 못 하게 된 걸 아는 건
+  // 작업자인데, 지금까진 자재신청 탭의 신청자만 반려할 수 있었다. 담당자·현장 담당기사·관리자면 된다.
+  const canRejectMaterial = !!onRejectMaterial && materialRequest?.status === "지급완료" && !groupDone
+    && (isAdmin
+      || group.some((m) => m.assignee === CURRENT_ENGINEER)
+      || !!sites.find((s) => s.id === materialRequest.siteId)?.assignedEngineers?.includes(CURRENT_ENGINEER));
+
   const isManualLike = (todo.source === "manual" && !todo.billingRequired) || todo.source === "inspection" || todo.source === "selfcheck" || todo.source === "waste_return";
 
   function closeEdit() { setNavDir("back"); setEditing(false); }
@@ -419,6 +428,15 @@ export function TodoDetailScreen({
                 <Lock size={12} /> {photoLocked ? "반납 사진 업로드 후 완료 가능" : isManualLike ? "완료 처리 불가" : "비용청구 시 자동완료"}
               </div>
             )}
+            {canRejectMaterial && (
+              <button
+                type="button"
+                onClick={() => setRejecting(true)}
+                className="w-full mt-2 flex items-center justify-center gap-1.5 border border-red-300 text-red-600 text-xs font-bold py-3 rounded-xl active:bg-red-50"
+              >
+                <PackageX size={14} /> 자재 반려·반납 (교체 못 하게 됐어요)
+              </button>
+            )}
           </div>
         </div>
 
@@ -429,6 +447,18 @@ export function TodoDetailScreen({
           />
         </div>
       </div>
+
+      {rejecting && (
+        <MaterialRejectSheet
+          siteName={materialRequest.siteName}
+          part={materialRequest.part}
+          suppliedDate={materialRequest.suppliedDate}
+          onClose={() => setRejecting(false)}
+          // 성공하면 이 할일 자체가 지워져 목록으로 저절로 빠진다 — 실패(이미 청구됨 등)하면
+          // 경고만 뜨고 화면은 그대로 남아야 하므로 여기서 onBack()을 부르지 않는다.
+          onSubmit={(reason, kind) => onRejectMaterial(materialRequest.id, reason, kind)}
+        />
+      )}
 
       {extending && (
         <div className="fixed inset-0 z-[80] bg-black/40 flex items-center justify-center px-8" onClick={() => setExtending(false)}>

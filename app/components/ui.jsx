@@ -740,3 +740,63 @@ export function OverdueChip({ siteId }) {
   if (!sites.find((s) => s.id === siteId)?.longOverdue) return null;
   return <span className="shrink-0 text-[10px] font-bold text-red-600 bg-yellow-100 px-2 py-0.5 rounded-full">장기미수</span>;
 }
+
+// 자재 지급 후 반려·반납 시트 — 자재신청 탭과 할일 상세가 같이 쓴다(탭끼리 직접 import하지
+// 않는다는 규칙 때문에 공용 부품으로 둔다). 구분을 먼저 고르게 하는 이유: 관리자 쪽 처리가
+// 재지급(오지급)과 반납 확인(고객 변심)으로 갈려서, 사유 텍스트만으론 큐를 나눌 수 없다.
+export function MaterialRejectSheet({ siteName, part, suppliedDate, onClose, onSubmit }) {
+  const [kind, setKind] = useState("wrong");
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const isReturn = kind === "return";
+  async function submit() {
+    if (!reason.trim() || saving) return;
+    setSaving(true);
+    await onSubmit(reason.trim(), isReturn ? "return" : null);
+    setSaving(false);
+    onClose();
+  }
+  return (
+    <Sheet title="자재 반려·반납" onClose={onClose}>
+      <div className="bg-slate-100 rounded-xl p-3 mb-4">
+        <p className="text-sm font-bold text-slate-800">{siteName} · {part}</p>
+        {suppliedDate && <p className="text-[11px] text-slate-400 mt-0.5">{suppliedDate} 지급</p>}
+      </div>
+      <Field label="어떤 경우인가요?">
+        <div className="grid grid-cols-2 gap-2">
+          {[
+            { key: "wrong", label: "자재가 잘못 나옴", sub: "다시 받아야 함" },
+            { key: "return", label: "고객 변심·교체 취소", sub: "자재 반납" },
+          ].map((o) => (
+            <button
+              key={o.key}
+              type="button"
+              onClick={() => setKind(o.key)}
+              className={`rounded-xl border px-3 py-2.5 text-left ${kind === o.key ? "border-blue-600 bg-blue-50" : "border-slate-200 bg-white"}`}
+            >
+              <p className={`text-xs font-bold ${kind === o.key ? "text-blue-700" : "text-slate-700"}`}>{o.label}</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">{o.sub}</p>
+            </button>
+          ))}
+        </div>
+      </Field>
+      <Field label={isReturn ? "반납 사유" : "반려 사유"}>
+        <textarea
+          className={inputCls}
+          rows={3}
+          placeholder={isReturn ? "예: 고객이 교체를 취소했어요 (자재는 반납합니다)" : "예: 인버터 규격이 달라요 / 수량이 부족해요 등"}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </Field>
+      <p className="text-[11px] text-slate-400 mb-4">
+        {isReturn
+          ? "제출하면 이 건에 연결된 할 일이 취소되고, 자재 담당자에게 반납 확인 요청이 전달됩니다. 자재는 창고로 반납해주세요."
+          : "반려하면 이 건에 연결된 할 일이 취소되고, 자재 담당자에게 재지급 요청이 전달됩니다."}
+      </p>
+      <PrimaryButton disabled={!reason.trim() || saving} onClick={submit} tone="red">
+        {saving ? "처리 중..." : isReturn ? "반납 제출" : "반려 제출"}
+      </PrimaryButton>
+    </Sheet>
+  );
+}

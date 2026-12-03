@@ -2958,6 +2958,7 @@ ${error.message ?? ""}`); return false; }
               todos={todos}
               setTodos={setTodos}
               onExtendTodoDueDate={handleExtendTodoDueDate}
+              onRejectMaterial={handleReject}
               onRequestReassignTodo={handleRequestReassignTodo}
               onClearReassignRequest={handleClearReassignRequest}
               onAssignTodo={handleAssignTodo}
