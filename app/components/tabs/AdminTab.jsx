@@ -602,7 +602,7 @@ function ReassignCard({ t, engineerNames, onReassignTodo, onClearReassignRequest
 
 /* ---------- 아코디언 패널 ---------- */
 
-function MaterialsPanel({ pending, rejected, suppliedCount, engineerNames, onSupplyComplete, onAttachPhoto, onRemoveSupplyPhoto, onReprocess, onOpenHistory, focusId, onFocusHandled }) {
+function MaterialsPanel({ pending, rejected, returns = [], suppliedCount, engineerNames, onSupplyComplete, onAttachPhoto, onRemoveSupplyPhoto, onReprocess, onConfirmMaterialReturn, onOpenHistory, focusId, onFocusHandled }) {
   const [detail, setDetail] = useState(null);
   // 알림/푸시로 특정 건이 지정되면(focusId) 그 건 상세를 바로 연다 — openFailureId와 동일하게
   // effect 없이 렌더 시점에 바로 찾아서 보여준다.
@@ -628,6 +628,29 @@ function MaterialsPanel({ pending, rejected, suppliedCount, engineerNames, onSup
                 <p className="text-[11px] text-red-600 my-1">사유: {r.rejectReason}</p>
                 <button onClick={() => onReprocess(r.id)} className="w-full flex items-center justify-center gap-1.5 bg-blue-700 text-white text-[11px] font-bold py-2 rounded-lg active:bg-blue-800">
                   <RotateCcw size={12} /> 재지급 대상으로 되돌리기
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {returns.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-3 mx-0.5">
+          <div className="flex items-center gap-1.5 mb-2">
+            <PackageX size={14} className="text-amber-600" />
+            <h4 className="font-extrabold text-amber-700 text-xs">고객 변심 반납 · 확인 필요 ({returns.length})</h4>
+          </div>
+          <div className="space-y-2">
+            {returns.map((r) => (
+              <div key={r.id} className="bg-white rounded-lg p-2.5 border border-amber-100">
+                <div className="flex items-center justify-between">
+                  <p className="font-bold text-slate-800 text-xs">{r.siteName} · {r.part}</p>
+                  <span className="text-[10px] text-slate-400">{r.engineer}</span>
+                </div>
+                <p className="text-[11px] text-amber-700 my-1">사유: {r.rejectReason}</p>
+                <button onClick={() => onConfirmMaterialReturn(r.id)} className="w-full flex items-center justify-center gap-1.5 bg-amber-600 text-white text-[11px] font-bold py-2 rounded-lg active:bg-amber-700">
+                  <Check size={12} /> 자재 반납 확인 완료
                 </button>
               </div>
             ))}
@@ -1338,7 +1361,7 @@ function DashStat({ label, n, tone }) {
 }
 
 
-export function AdminTab({ materialRequests, billings, quoteRequests, restockRequests, todos, onSupplyComplete, onSupplyEdit, onReprocess, onAttachPhoto, onRemoveSupplyPhoto, onAdvanceQuote, onRejectQuote, onAttachQuotePhoto, onRemoveQuoteSupplyPhoto, onCompleteQuoteSupply, onQuoteSupplyEdit, onAttachRestockPhoto, onRemoveRestockSupplyPhoto, onCompleteRestock, onReassignTodo, onClearReassignRequest, onResetEngineerPassword, materialFocusId, onMaterialFocusHandled, quoteFocusId, onQuoteFocusHandled, onQuoteDraftCreated, onQuoteDiscarded, onQuoteWizardSaved, onSendQuote, onCancelBilling, inventoryProducts, inventoryStockMovements }) {
+export function AdminTab({ materialRequests, billings, quoteRequests, restockRequests, todos, onSupplyComplete, onSupplyEdit, onReprocess, onConfirmMaterialReturn, onAttachPhoto, onRemoveSupplyPhoto, onAdvanceQuote, onRejectQuote, onAttachQuotePhoto, onRemoveQuoteSupplyPhoto, onCompleteQuoteSupply, onQuoteSupplyEdit, onAttachRestockPhoto, onRemoveRestockSupplyPhoto, onCompleteRestock, onReassignTodo, onClearReassignRequest, onResetEngineerPassword, materialFocusId, onMaterialFocusHandled, quoteFocusId, onQuoteFocusHandled, onQuoteDraftCreated, onQuoteDiscarded, onQuoteWizardSaved, onSendQuote, onCancelBilling, inventoryProducts, inventoryStockMovements }) {
   const { engineerNames: ctxEngineerNames, adminTier, profiles } = useContext(AuthContext);
   // 자재담당관리자는 자재출하관리·상비부품보충만 본다 (견적·재배정·비용청구·계정관리는 다른 관리자 담당).
   const isMaterialTier = adminTier === "material";
@@ -1369,7 +1392,10 @@ export function AdminTab({ materialRequests, billings, quoteRequests, restockReq
 
   const materialPending = materialRequests.filter((r) => r.status === "승인대기");
   // 기사 반려(지급 후 반려)만 — 관리자웹에서 지급 전에 반려한 건(suppliedDate 없음)은 재지급 대상이 아니다.
-  const materialRejected = materialRequests.filter((r) => r.status === "반려" && r.suppliedDate);
+  // 고객 변심 반납(reject_kind=return)은 재지급이 아니라 자재를 돌려받고 끝내는 건이라 따로 모은다.
+  const isReturn = (r) => r.rejectKind === "return" || r.rejectKind === "return_done";
+  const materialRejected = materialRequests.filter((r) => r.status === "반려" && r.suppliedDate && !isReturn(r));
+  const materialReturns = materialRequests.filter((r) => r.status === "반려" && r.suppliedDate && r.rejectKind === "return");
   const supplied = materialRequests.filter((r) => r.status === "지급완료");
   // 기사가 취소한 건(취소)·관리자가 반려/취소한 건(반려)은 진행 목록에서 뺀다.
   const quoteActive = quoteRequests.filter((q) => !["자재지급완료", "취소", "반려"].includes(q.status));
@@ -1474,12 +1500,14 @@ export function AdminTab({ materialRequests, billings, quoteRequests, restockReq
             <MaterialsPanel
               pending={materialPending}
               rejected={materialRejected}
+              returns={materialReturns}
               suppliedCount={supplied.length}
               engineerNames={engineerNames}
               onSupplyComplete={onSupplyComplete}
               onAttachPhoto={onAttachPhoto}
               onRemoveSupplyPhoto={onRemoveSupplyPhoto}
               onReprocess={onReprocess}
+              onConfirmMaterialReturn={onConfirmMaterialReturn}
               onOpenHistory={() => setPage("materialHistory")}
               focusId={materialFocusId}
               onFocusHandled={onMaterialFocusHandled}

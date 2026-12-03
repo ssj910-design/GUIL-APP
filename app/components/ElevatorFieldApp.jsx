@@ -2519,7 +2519,8 @@ ${error.message ?? ""}`); return false; }
   }
 
   // ★ 기사 반려: 잘못된 자재가 지급된 경우. 연결된 할 일은 취소되고 담당자에게 재지급 알림이 전달됩니다.
-  async function handleReject(requestId, reason) {
+  async function handleReject(requestId, reason, rejectKind) {
+    const rejectKindReady = materialRequests.some((r) => r.rejectKind !== undefined); // 158 실행 여부
     // "이미 비용청구 완료된 건은 반려 불가"는 화면에선 로컬 todos로 버튼을 숨기는 것뿐이라,
     // 반려 시트를 열어둔 채로 다른 곳에서 청구가 끝나는 경쟁을 못 막는다 — 실행 직전 DB를 다시 조회해 확인.
     // 할 일의 done 여부가 아니라 실제 청구기록(billings) 존재 여부로 판단한다 — 관리자가 "완료취소"로
@@ -2530,11 +2531,15 @@ ${error.message ?? ""}`); return false; }
       return;
     }
     if (!(await writeOk(
-      supabase.from("material_requests").update({ status: "반려", reject_reason: reason, rejected_date: TODAY_STR }).eq("id", requestId),
+      // reject_kind는 158 마이그레이션 전엔 없는 컬럼이라, 실제로 읽힌 행에 있을 때만 쓴다.
+      supabase.from("material_requests").update({
+        status: "반려", reject_reason: reason, rejected_date: TODAY_STR,
+        ...(rejectKindReady ? { reject_kind: rejectKind ?? null } : {}),
+      }).eq("id", requestId),
       "반려 처리 실패"
     ))) return;
     setMaterialRequests((prev) =>
-      prev.map((r) => (r.id === requestId ? { ...r, status: "반려", rejectReason: reason, rejectedDate: TODAY_STR } : r))
+      prev.map((r) => (r.id === requestId ? { ...r, status: "반려", rejectReason: reason, rejectedDate: TODAY_STR, ...(rejectKindReady ? { rejectKind: rejectKind ?? null } : {}) } : r))
     );
 
     // 삭제 대상도 방금 확인한 최신 DB 상태로 다시 조회해서 정하고, 삭제 자체의 실패 여부도 확인한다 —
@@ -2552,6 +2557,16 @@ ${error.message ?? ""}`); return false; }
   }
 
   // 관리자가 반려 건을 재확인하고 다시 '지급 대기' 목록으로 돌려보냅니다.
+  // ★ 고객 변심 반납 건의 "반납 확인 완료" — 재지급이 아니라 받은 자재를 창고로 돌려받고 끝내는 길.
+  // 상태(반려)는 그대로 두고 구분값만 올려 관리자 큐에서 내린다.
+  async function handleConfirmMaterialReturn(requestId) {
+    if (!(await writeOk(
+      supabase.from("material_requests").update({ reject_kind: "return_done" }).eq("id", requestId),
+      "반납 확인 처리 실패"
+    ))) return;
+    setMaterialRequests((prev) => prev.map((r) => (r.id === requestId ? { ...r, rejectKind: "return_done" } : r)));
+  }
+
   async function handleReprocess(requestId) {
     // 지급사진도 함께 비운다 — 안 지우면 재지급 때 옛 사진 URL이 남아 새 사진에 덧붙는다 (P2-6)
     delete supplyPhotoUrlsRef.current.material[requestId];
@@ -2979,7 +2994,7 @@ ${error.message ?? ""}`); return false; }
             />
           )}
           {tab === "lawqa" && <LawQaPanel />}
-          {tab === "admin" && profile.role === "admin" && <AdminTab materialRequests={materialRequests} billings={billings} quoteRequests={quoteRequests} restockRequests={restockRequests} todos={todos} onSupplyComplete={handleSupplyComplete} onSupplyEdit={handleSupplyEdit} onReprocess={handleReprocess} onAttachPhoto={handleAttachPhoto} onRemoveSupplyPhoto={handleRemoveSupplyPhoto} onAdvanceQuote={handleAdvanceQuote} onRejectQuote={handleRejectQuote} onAttachQuotePhoto={handleAttachQuotePhoto} onRemoveQuoteSupplyPhoto={handleRemoveQuoteSupplyPhoto} onCompleteQuoteSupply={handleCompleteQuoteSupply} onQuoteSupplyEdit={handleQuoteSupplyEdit} onAttachRestockPhoto={handleAttachRestockPhoto} onRemoveRestockSupplyPhoto={handleRemoveRestockSupplyPhoto} onCompleteRestock={handleCompleteRestock} onReassignTodo={handleReassignTodo} onClearReassignRequest={handleClearReassignRequest} onAssignTodo={handleAssignTodo} onResetEngineerPassword={handleResetEngineerPassword} materialFocusId={materialFocusId} onMaterialFocusHandled={() => setMaterialFocusId(null)} quoteFocusId={quoteFocusId} onQuoteFocusHandled={() => setQuoteFocusId(null)} onQuoteDraftCreated={handleQuoteDraftCreated} onQuoteDiscarded={handleQuoteDiscarded} onQuoteWizardSaved={handleQuoteWizardSaved} onSendQuote={handleSendQuote} onCancelBilling={handleCancelBilling} inventoryProducts={inventoryProducts} inventoryStockMovements={inventoryStockMovements} />}
+          {tab === "admin" && profile.role === "admin" && <AdminTab materialRequests={materialRequests} billings={billings} quoteRequests={quoteRequests} restockRequests={restockRequests} todos={todos} onSupplyComplete={handleSupplyComplete} onSupplyEdit={handleSupplyEdit} onReprocess={handleReprocess} onConfirmMaterialReturn={handleConfirmMaterialReturn} onAttachPhoto={handleAttachPhoto} onRemoveSupplyPhoto={handleRemoveSupplyPhoto} onAdvanceQuote={handleAdvanceQuote} onRejectQuote={handleRejectQuote} onAttachQuotePhoto={handleAttachQuotePhoto} onRemoveQuoteSupplyPhoto={handleRemoveQuoteSupplyPhoto} onCompleteQuoteSupply={handleCompleteQuoteSupply} onQuoteSupplyEdit={handleQuoteSupplyEdit} onAttachRestockPhoto={handleAttachRestockPhoto} onRemoveRestockSupplyPhoto={handleRemoveRestockSupplyPhoto} onCompleteRestock={handleCompleteRestock} onReassignTodo={handleReassignTodo} onClearReassignRequest={handleClearReassignRequest} onAssignTodo={handleAssignTodo} onResetEngineerPassword={handleResetEngineerPassword} materialFocusId={materialFocusId} onMaterialFocusHandled={() => setMaterialFocusId(null)} quoteFocusId={quoteFocusId} onQuoteFocusHandled={() => setQuoteFocusId(null)} onQuoteDraftCreated={handleQuoteDraftCreated} onQuoteDiscarded={handleQuoteDiscarded} onQuoteWizardSaved={handleQuoteWizardSaved} onSendQuote={handleSendQuote} onCancelBilling={handleCancelBilling} inventoryProducts={inventoryProducts} inventoryStockMovements={inventoryStockMovements} />}
           </PullToRefresh>
 
           {/* 게시판 플로팅 버튼 — 어느 탭에서든 즉시 게시판으로 이동
