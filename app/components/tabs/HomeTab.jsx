@@ -3,7 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { ShieldCheck, AlertOctagon, X, Map as MapIcon, ChevronDown, Lock } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { TODAY_STR, DUTY_KINDS } from "@/lib/constants";
-import { unitsToInspections, formatMonthDay, stripCityPrefix, groupBySite, findUnitForInspection, govDateToDashed, recentFailuresBySite, entrapmentSitesRecent, formatUnitLabel, distanceKm, activeSites, periodOf, leaveLabel as leaveKindLabel, formatShortDate } from "@/lib/utils";
+import { isDayOff, unitsToInspections, formatMonthDay, stripCityPrefix, groupBySite, findUnitForInspection, govDateToDashed, recentFailuresBySite, entrapmentSitesRecent, formatUnitLabel, distanceKm, activeSites, periodOf, leaveLabel as leaveKindLabel, formatShortDate } from "@/lib/utils";
 import { Badge, DDay, SmsToast, Sheet } from "@/app/components/ui";
 import { LOCATION_TRACKING } from "@/lib/features";
 import { SitesContext, UnitsContext, AuthContext } from "@/app/components/context";
@@ -440,7 +440,7 @@ function WorkCalendarMiniStrip({ profiles, onOpen, swapCount = 0 }) {
       supabase.from("leaves").select("*").lte("start_date", to).gte("end_date", from),
     ]).then(([d, l]) => {
       setDuties(d.data ?? []);
-      setLeaves((l.data ?? []).filter((x) => (x.status ?? "승인") === "승인"));
+      setLeaves((l.data ?? []).filter((x) => (x.status ?? "승인") === "승인" && isDayOff(x)));
     });
   }, [from, to]);
 

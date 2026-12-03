@@ -7,7 +7,7 @@
 //     오후엔 정상 근무라 대상에 포함(일반 직원과 동일하게 18:00에 같이 알림 감).
 //  3) 18:30(KST) 1회: 그 시점(2번과 동일 대상 기준) 퇴근 미체크자 명단을 관리자에게 요약.
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { periodOf } from "@/lib/utils";
+import { periodOf, isDayOff } from "@/lib/utils";
 import { isKstHoliday } from "@/lib/serverHolidays";
 
 const FULL_DAY_EXCLUDE_KINDS = ["연차", "공가", "병가"];
@@ -68,7 +68,7 @@ async function handle(request) {
   }
 
   const excludedIds = new Set([
-    ...(leaves ?? []).filter((l) => FULL_DAY_EXCLUDE_KINDS.includes(l.kind)).map((l) => l.profile_id),
+    ...(leaves ?? []).filter((l) => FULL_DAY_EXCLUDE_KINDS.includes(l.kind) && isDayOff(l)).map((l) => l.profile_id),
     ...(duties ?? []).filter((d) => d.kind === "숙직" || d.kind === "당직").map((d) => d.profile_id),
     ...pmHalfDayIds,
   ]);

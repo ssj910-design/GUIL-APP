@@ -8,7 +8,7 @@ import { supabase, writeOk, fetchAll, loginFailReason, setAuthToken, clearAuthTo
 import { authFetch } from "@/lib/apiFetch";
 import { mapSite, mergeAssignedEngineers, mapSiteManager, mapFailure, mapInspection, mapMaterialRequest, mapTodo, mapQuoteRequest, mapBilling, mapRestockRequest, mapFeedPost, mapUnit, mapKitStock, mapSelfCheck, mapAttendance, mapDutySchedule, mapDutySwap, mapErrorCode, mapUnitPartPhoto, mapInventoryProduct, mapInventoryStockMovement } from "@/lib/mappers";
 import { billingPatchOf, billingLocalOf, canHaveMultipleAssignees, saveSingleTodo, saveGroupCommon, changeTodoAssignees, applyAssigneeChange, deleteTodoRows, isBillingTodo, groupKeyOf } from "@/lib/todoEdit";
-import { addDays, profileIdByName, unitIdFor, inferQuoteUnitId, parseErrorCode, formatUnitLabel, recentFailuresBySite, entrapmentSitesRecent, quoteGrandTotal, quotePartsSummary, quoteUnitLabel } from "@/lib/utils";
+import { isDayOff, addDays, profileIdByName, unitIdFor, inferQuoteUnitId, parseErrorCode, formatUnitLabel, recentFailuresBySite, entrapmentSitesRecent, quoteGrandTotal, quotePartsSummary, quoteUnitLabel } from "@/lib/utils";
 import { TODAY_STR } from "@/lib/constants";
 import { recordQuoteSupplyStockOut } from "@/lib/inventoryStock";
 import { rejectQuoteRequest } from "@/lib/quoteReject";
@@ -708,10 +708,11 @@ export default function App() {
   async function handleSetDutyPerson(iso, kind, profileId) {
     // 이미 승인된 연차가 있는 날짜로 배정하려는 건지 확인 — 막지는 않고 관리자가 알고 결정하게 경고만 한다.
     if (profileId) {
-      const { data: leaveHit } = await supabase.from("leaves").select("kind")
+      const { data: hits } = await supabase.from("leaves").select("kind,note")
         .eq("profile_id", profileId).eq("status", "승인")
-        .lte("start_date", iso).gte("end_date", iso).limit(1);
-      if (leaveHit?.length) {
+        .lte("start_date", iso).gte("end_date", iso);
+      const leaveHit = (hits ?? []).filter(isDayOff);
+      if (leaveHit.length) {
         const engName = profilesAll.find((p) => p.id === profileId)?.name ?? "이 사람";
         if (!(await confirmAsync(`${engName}님은 ${iso}에 ${leaveHit[0].kind}가 있어요.\n그래도 배정할까요?`))) return;
       }
@@ -942,7 +943,7 @@ export default function App() {
       setAttendances((attendanceRes.data ?? []).map(mapAttendance)); // 오늘치만 (출퇴근 체크)
       setDutySchedules((dutyRes.data ?? []).map(mapDutySchedule));
       setDutySwaps((dutySwapRes.data ?? []).map(mapDutySwap));
-      setTodayLeaves((leaveRes.data ?? []).filter((l) => (l.status ?? "승인") === "승인"));
+      setTodayLeaves((leaveRes.data ?? []).filter((l) => (l.status ?? "승인") === "승인" && isDayOff(l)));
       setLoading(false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1003,7 +1004,7 @@ export default function App() {
       }
       if (swapRes.data) setDutySwaps(swapRes.data.map(mapDutySwap));
       if (dutyRes.data) setDutySchedules(dutyRes.data.map(mapDutySchedule));
-      if (leaveRes.data) setTodayLeaves(leaveRes.data.filter((l) => (l.status ?? "승인") === "승인"));
+      if (leaveRes.data) setTodayLeaves(leaveRes.data.filter((l) => (l.status ?? "승인") === "승인" && isDayOff(l)));
     };
     let timer = null;
     function start() { if (!timer) timer = setInterval(refresh, 30000); }

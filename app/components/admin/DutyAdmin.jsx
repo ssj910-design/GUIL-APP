@@ -11,6 +11,7 @@ import { DutyRoster } from "@/app/components/DutyRoster";
 import { DutyGenerateWidget } from "@/app/components/DutyGenerateWidget";
 import { mapDutySchedule, mapDutySwap } from "@/lib/mappers";
 import { TODAY_STR } from "@/lib/constants";
+import { isDayOff } from "@/lib/utils";
 
 export default function DutyAdmin({ data, setData }) {
   // 배정 대상 = 기사 + 자재담당관리자(admin_tier "material") — 자재담당자도 기사와 동일하게 근무표에 들어간다.
@@ -33,10 +34,11 @@ export default function DutyAdmin({ data, setData }) {
   async function setPerson(iso, kind, profileId) {
     // 이미 승인된 연차가 있는 날짜로 배정하려는 건지 확인 — 막지는 않고 관리자가 알고 결정하게 경고만 한다.
     if (profileId) {
-      const { data: leaveHit } = await supabase.from("leaves").select("kind")
+      const { data: hits } = await supabase.from("leaves").select("kind,note")
         .eq("profile_id", profileId).eq("status", "승인")
-        .lte("start_date", iso).gte("end_date", iso).limit(1);
-      if (leaveHit?.length) {
+        .lte("start_date", iso).gte("end_date", iso);
+      const leaveHit = (hits ?? []).filter(isDayOff);
+      if (leaveHit.length) {
         const engName = data.profiles.find((p) => p.id === profileId)?.name ?? "이 사람";
         if (!(await confirmAsync(`${engName}님은 ${iso}에 ${leaveHit[0].kind}가 있어요.\n그래도 배정할까요?`))) return;
       }

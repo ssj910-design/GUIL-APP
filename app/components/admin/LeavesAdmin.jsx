@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { AdminTable, inputCls, StatusBadge, DateTextInput } from "@/app/components/admin/adminShared";
 import { TODAY_STR } from "@/lib/constants";
 import { annualLeaveDays, yearsOfService } from "@/lib/leave";
-import { shortDate, leaveLabel } from "@/lib/utils";
+import { DEDUCTION_NOTE, shortDate, leaveLabel } from "@/lib/utils";
 import { confirmAsync } from "@/app/components/ConfirmHost";
 import { notify } from "@/lib/push";
 
@@ -118,7 +118,7 @@ export default function LeavesAdmin({ data, setData }) {
     if (!(await confirmAsync(`${p.name}님 이번 정산주기(${shortDate(cycleStart)} ~ ${shortDate(cycleEnd)}) 연차 미사용으로 1일을 차감할까요?\n(31일 급여에 연차보상비 1일치를 지급하는 대신 연차에서 차감합니다)`))) return;
     const { data: rows, error } = await supabase.from("leaves").insert({
       profile_id: p.id, start_date: cycleEnd, end_date: cycleEnd, kind: "연차", days: 1,
-      note: `연차미사용 자동차감 (정산주기 ${cycleStart}~${cycleEnd})`, status: "승인",
+      note: `${DEDUCTION_NOTE} (정산주기 ${cycleStart}~${cycleEnd})`, status: "승인",
     }).select();
     if (error) { alert("처리 실패: " + error.message); return; }
     setCycleLeaves((prev) => [...prev, rows[0]]);

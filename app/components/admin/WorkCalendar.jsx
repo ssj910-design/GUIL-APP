@@ -8,7 +8,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { TODAY_STR, DUTY_KINDS } from "@/lib/constants";
 import { useHolidays } from "@/app/hooks/useHolidays";
-import { leaveLabel } from "@/lib/utils";
+import { isDayOff, leaveLabel } from "@/lib/utils";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const KIND_TONE = {
@@ -43,7 +43,7 @@ export default function WorkCalendar({ data }) {
     ]).then(([d, l]) => {
       setDuties(d.data ?? []);
       // 승인된 휴가만 노출 — 신청·반려는 아직 확정이 아니라 남들 눈에 보이면 안 된다.
-      setLeaves((l.data ?? []).filter((x) => (x.status ?? "승인") === "승인"));
+      setLeaves((l.data ?? []).filter((x) => (x.status ?? "승인") === "승인" && isDayOff(x)));
     });
   }, [ym, last]);
 

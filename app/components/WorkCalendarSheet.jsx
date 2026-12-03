@@ -8,7 +8,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { AuthContext } from "@/app/components/context";
 import { TODAY_STR } from "@/lib/constants";
 import { annualLeaveDays } from "@/lib/leave";
-import { periodOf } from "@/lib/utils";
+import { isDayOff, periodOf } from "@/lib/utils";
 import { DutyRoster } from "@/app/components/DutyRoster";
 import { DutyGenerateWidget } from "@/app/components/DutyGenerateWidget";
 import { Sheet, SwipeSubtabTrack, SwipeIndicatorBar } from "@/app/components/ui";
@@ -152,7 +152,7 @@ function LeaveCalendarTab({ schedules = [] }) {
     syncLeaveUpdate(l.id, patch);
   }
   // 승인된 연차만 캘린더에 노출 — 신청/반려 상태는 아직 확정이 아니라서 남들 눈에 보이면 안 된다.
-  const approvedOnCalendar = leaves.filter((l) => (l.status ?? "승인") === "승인");
+  const approvedOnCalendar = leaves.filter((l) => (l.status ?? "승인") === "승인" && isDayOff(l));
   const visibleLeaves = onlyMine ? approvedOnCalendar.filter((l) => l.profile_id === selfId) : approvedOnCalendar;
   const leavesOf = (iso) => visibleLeaves.filter((l) => l.start_date <= iso && iso <= l.end_date);
 
