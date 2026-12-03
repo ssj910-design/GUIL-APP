@@ -434,7 +434,7 @@ export function TodoDetailScreen({
                 onClick={() => setRejecting(true)}
                 className="w-full mt-2 flex items-center justify-center gap-1.5 border border-red-300 text-red-600 text-xs font-bold py-3 rounded-xl active:bg-red-50"
               >
-                <PackageX size={14} /> 자재 반려·반납 (교체 못 하게 됐어요)
+                <PackageX size={14} /> 자재 반려·반납
               </button>
             )}
           </div>
