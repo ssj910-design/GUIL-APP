@@ -93,9 +93,9 @@ export function FailureDetailContent({ f, units, sites, profiles = [] }) {
 // 고장 접수 취소 — 고장상세 모달 하단(대시보드·고장관리 공용, FailureDetailContent와 짝).
 // 미처리·진행중 건만, 사유 필수. 컬럼(마이그레이션 140)이 없으면 failure.cancelledAt이 undefined라
 // 스스로 숨는다. 조건부 update라 그 사이 완료됐으면 0행으로 실패한다.
-export function FailureCancelPanel({ failure, setData, onDone }) {
+export function FailureCancelPanel({ failure, setData, onDone, onClose }) {
   const { name: adminName, id: adminId } = useContext(AdminAuthContext);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!onClose); // onClose가 있으면 목록에서 바로 연 것 — 사유 선택부터 보여준다
   const [reason, setReason] = useState("");
   const [etc, setEtc] = useState("");
   const [saving, setSaving] = useState(false);
@@ -136,7 +136,7 @@ export function FailureCancelPanel({ failure, setData, onDone }) {
       </div>
       {reason === "기타" && <input className={`${inputCls} mb-2`} placeholder="취소 사유를 입력해주세요" value={etc} onChange={(e) => setEtc(e.target.value)} />}
       <div className="flex justify-end gap-2">
-        <button onClick={() => setOpen(false)} className="text-sm font-bold text-slate-500 border border-slate-200 rounded-xl px-4 py-2">닫기</button>
+        <button onClick={onClose ?? (() => setOpen(false))} className="text-sm font-bold text-slate-500 border border-slate-200 rounded-xl px-4 py-2">닫기</button>
         <button disabled={!finalReason || saving} onClick={cancel} className="text-sm font-bold text-white bg-red-600 disabled:bg-slate-300 rounded-xl px-4 py-2">
           {saving ? "취소하는 중…" : "접수 취소"}
         </button>
@@ -194,7 +194,7 @@ export default function Dashboard({ data, setData, onOpenWorkCalendar, onOpenLea
     if (error) { alert("접수 실패: " + error.message); return; }
     setData((prev) => ({
       ...prev,
-      failures: [...rows.map((f) => ({ ...f, createdAt: new Date().toISOString() })), ...prev.failures],
+      failures: [...rows.map((f) => ({ ...f, createdAt: new Date().toISOString(), cancelledAt: null })), ...prev.failures],
     }));
     // 콘솔 접수도 앱 접수와 동일하게 알림 — 관리자엔 접수, 배정했으면 그 기사, 미배정이면 기사 전원(선착순).
     const where = `${site.name}${rows.length > 1 ? ` 외 ${rows.length}건` : (rows[0]?.elevatorNo ? ` · ${rows[0].elevatorNo}` : "")}`;

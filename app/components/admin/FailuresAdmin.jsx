@@ -336,6 +336,7 @@ export default function FailuresAdmin({ data, setData, initialStatus, focusId, o
   const engineers = profiles.filter((p) => (p.role === "engineer" || p.admin_tier === "material") && p.is_active !== false); // 제외된 기사는 배정 목록에서 뺀다
   const engineerJobs = useMemo(() => engineerJobsByName(failures), [failures]);
   const [reassignTarget, setReassignTarget] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
   // 취소 건은 로더가 안 불러오므로(AdminApp) "취소" 탭을 처음 열 때 따로 조회한다.
   const [cancelledRows, setCancelledRows] = useState(null);
   // failures.cancelled_at 컬럼 존재 여부 — 마이그레이션 140 전엔 취소 기능 자체를 숨긴다.
@@ -410,7 +411,7 @@ export default function FailuresAdmin({ data, setData, initialStatus, focusId, o
     if (error) { alert("접수 실패: " + error.message); return; }
     setData((prev) => ({
       ...prev,
-      failures: [...rows.map((f) => ({ ...f, createdAt: new Date().toISOString() })), ...prev.failures],
+      failures: [...rows.map((f) => ({ ...f, createdAt: new Date().toISOString(), cancelledAt: null })), ...prev.failures],
     }));
     // 콘솔 접수도 앱 접수와 동일하게 알림 — 관리자에겐 접수, 배정했으면 그 기사, 미배정이면 기사 전원(선착순).
     const where = `${site.name}${rows.length > 1 ? ` 외 ${rows.length}건` : (rows[0]?.elevatorNo ? ` · ${rows[0].elevatorNo}` : "")}`;
@@ -495,8 +496,16 @@ export default function FailuresAdmin({ data, setData, initialStatus, focusId, o
               <td className="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">
                 {f.dispatchedAt ? `출동 ${f.dispatchedAt}` : "-"}{f.arrivalTime ? ` · 도착 ${f.arrivalTime}` : ""}
               </td>
-              <td className="px-3 py-2.5">
+              <td className="px-3 py-2.5 whitespace-nowrap">
                 <StatusBadge tone={tone}>{f.escalation ? `${f.status}·${f.escalation}` : f.status}</StatusBadge>
+                {f.cancelledAt !== undefined && (f.status === "미처리" || f.status === "진행중") && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setCancelTarget(f); }}
+                    className="ml-2 text-xs font-bold text-red-600 border border-red-200 rounded-lg px-2 py-1 hover:bg-red-50"
+                  >
+                    접수취소
+                  </button>
+                )}
               </td>
             </tr>
           );
@@ -508,6 +517,15 @@ export default function FailuresAdmin({ data, setData, initialStatus, focusId, o
         <Modal title="고장상세보기" onClose={() => setDetail(null)}>
           <FailureDetailContent f={detail} units={units} sites={sites} profiles={profiles} />
           <FailureCancelPanel failure={detail} setData={setData} onDone={() => { setDetail(null); setCancelledRows(null); }} />
+        </Modal>
+      )}
+
+      {cancelTarget && (
+        <Modal title="접수 취소" onClose={() => setCancelTarget(null)}>
+          <p className="text-sm font-bold text-slate-800">{locOf(data, cancelTarget.unitId, cancelTarget.siteName, cancelTarget.elevatorNo)}</p>
+          <p className="text-xs text-slate-500 mt-1">{cancelTarget.reportedAt} 접수 · {cancelTarget.errorCode}</p>
+          <FailureCancelPanel failure={cancelTarget} setData={setData} onClose={() => setCancelTarget(null)}
+            onDone={() => { setCancelTarget(null); setCancelledRows(null); }} />
         </Modal>
       )}
 
