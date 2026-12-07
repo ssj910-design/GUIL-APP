@@ -29,10 +29,21 @@ export function scrollAtScene(scene) {
   return (low + high) / 2;
 }
 
-// Reserve 7.2 seconds for the building entry instead of speeding every scene up.
+// Fifteen seconds with faster entries and slower observation beats. Preserve
+// the camera path; continuous monotone tangents ease into each change of pace.
 export const AUTOPLAY_HOLD = 1;
-export const AUTOPLAY_DURATION = 20;
-const autoKeys = [[1,0],[8.2,1.34],[9.8,1.72],[13.5,2.6],[16.5,3.55],[20,4.2]];
+export const AUTOPLAY_DURATION = 15;
+const autoKeys = [
+  [1,0],          // Opening still.
+  [3.4,1.15],    // Travel through the facade, then ease into the shaft view.
+  [4.4,1.34],
+  [5.8,1.72],    // Show the rails and roof before the next descent.
+  [7.3,2.5],     // Faster cabin entry, decelerating at eye level.
+  [8.8,2.8],     // Hold a slow, readable interior view.
+  [10.3,3.55],   // Door reveal starts early enough for the full brand sequence.
+  [12.8,4.1],
+  [15,4.2]       // Settle on the logo without an abrupt stop.
+];
 const autoSlopes = autoKeys.slice(1).map((p,i)=>(p[1]-autoKeys[i][1])/(p[0]-autoKeys[i][0]));
 const autoTangents = autoKeys.map((_,i)=>i===0||i===autoKeys.length-1?0:2/(1/autoSlopes[i-1]+1/autoSlopes[i]));
 export function autoplayAtTime(seconds) {
