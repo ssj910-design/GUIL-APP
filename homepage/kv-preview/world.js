@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import {addShaftHardware,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261127-v20';
+import {addShaftHardware,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261207-v22';
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
 const phase=(u,a,b)=>smooth((u-a)/(b-a));
@@ -21,7 +21,7 @@ export async function createWorld(host,onAction){
  const intoBuilding=p=>new T.Vector3(...p).sub(pivot).multiply(buildingScale).applyAxisAngle(new T.Vector3(0,1,0),buildingAngle).add(buildingFrame.position);
  const loader=new T.TextureLoader();
  const [exterior,interior,concreteTexture,concreteNormal,concreteRoughness,stainlessColor,stainlessNormal,stainlessRoughness,roofColor,roofNormal,roofRoughness]=await Promise.all([
-  './assets/guil-elevator-building-photoreal.webp','./assets/guil-elevator-cabin-photoreal-v3.webp',
+  './assets/guil-elevator-building-photoreal.webp','./assets/guil-elevator-cabin-satin-silver-v22.webp',
   ...['guil-hoistway-concrete','guil-brushed-stainless','guil-car-roof-steel'].flatMap(name=>['color','normal','roughness'].map(map=>`./assets/materials/${name}-${map}.webp`))
  ].map(p=>loader.loadAsync(p)));
  for(const t of [exterior,interior,concreteTexture,stainlessColor,roofColor]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);}
@@ -29,27 +29,28 @@ export async function createWorld(host,onAction){
  for(const t of pbrTextures){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);}
  // Rotate the rail maps together so machining follows the vertical running face.
  const railMaps=[stainlessColor,stainlessNormal,stainlessRoughness].map(t=>{const m=t.clone();m.center.set(.5,.5);m.rotation=Math.PI/2;m.needsUpdate=true;return m;});
- // Dark surroundings and feathered service lights keep steel reflections from
- // flattening into a uniformly gray surface or a clipped white stripe.
- const reflectionRoom=new T.Scene();reflectionRoom.background=new T.Color(0x151a20);
- const roomGeo=new T.BoxGeometry(10,12,10),roomMat=new T.MeshBasicMaterial({color:0x30353a,side:T.BackSide});reflectionRoom.add(new T.Mesh(roomGeo,roomMat));
+ // Neutral concrete bounce and broad service lights match the approved silver
+ // material study. Highlight shape still changes with the actual 3D viewing angle.
+ const reflectionRoom=new T.Scene();reflectionRoom.background=new T.Color(0x535656);
+ const roomGeo=new T.BoxGeometry(10,12,10),roomMat=new T.MeshBasicMaterial({color:0x737572,side:T.BackSide});reflectionRoom.add(new T.Mesh(roomGeo,roomMat));
  const softboxCanvas=document.createElement('canvas');softboxCanvas.width=64;softboxCanvas.height=256;const softboxCtx=softboxCanvas.getContext('2d'),softboxPixels=softboxCtx.createImageData(64,256);
  for(let y=0;y<256;y++)for(let x=0;x<64;x++){const i=(y*64+x)*4,a=Math.pow(Math.sin(Math.PI*(x+.5)/64),.7)*Math.pow(Math.sin(Math.PI*(y+.5)/256),.4);softboxPixels.data.set([255,255,255,Math.round(a*255)],i);}
  softboxCtx.putImageData(softboxPixels,0,0);const softboxTexture=new T.CanvasTexture(softboxCanvas);softboxTexture.colorSpace=T.SRGBColorSpace;
  const reflectors=[];
- for(const [x,y,z,ry,w,h,power]of[[-4.9,1,0,Math.PI/2,.8,9,5],[4.9,2,-1,-Math.PI/2,2.8,7,1.8],[0,4,-4.9,0,4,1.4,3]]){
+ for(const [x,y,z,ry,w,h,power]of[[-4.9,1,0,Math.PI/2,1.4,9,1.65],[4.9,2,-1,-Math.PI/2,3.2,8,1.35],[0,4,-4.9,0,4.5,2.2,1.5]]){
   const g=new T.PlaneGeometry(w,h),m=new T.MeshBasicMaterial({map:softboxTexture,transparent:true,depthWrite:false,color:new T.Color(power,power*.99,power*.96),side:T.DoubleSide}),p=new T.Mesh(g,m);p.position.set(x,y,z);p.rotation.y=ry;reflectionRoom.add(p);reflectors.push(p);
  }
  // Diffuse light from lower landings remains visible in grazing reflections
  // when looking down the shaft; the narrow side lights supply the highlights.
- for(const [y,power]of[[-5.9,.25],[5.9,.4]]){
+ for(const [y,power]of[[-5.9,.48],[5.9,.65]]){
   const g=new T.PlaneGeometry(6,5),m=new T.MeshBasicMaterial({map:softboxTexture,transparent:true,depthWrite:false,color:new T.Color(power,power*.99,power*.97),side:T.DoubleSide}),p=new T.Mesh(g,m);p.position.set(0,y,0);p.rotation.x=Math.PI/2;reflectionRoom.add(p);reflectors.push(p);
  }
  const pmrem=new T.PMREMGenerator(renderer),environment=pmrem.fromScene(reflectionRoom,.018);scene.environment=environment.texture;pmrem.dispose();roomGeo.dispose();roomMat.dispose();softboxTexture.dispose();reflectors.forEach(p=>{p.geometry.dispose();p.material.dispose();});
- const ambient=new T.HemisphereLight(0xf0f3f5,0x595751,.78);scene.add(ambient);
- const key=new T.DirectionalLight(0xfff5e9,1.5);key.position.set(-10,43,24);key.target.position.copy(intoBuilding([CX,19,3.7]));scene.add(key,key.target);
+ const ambient=new T.HemisphereLight(0xf2f3f2,0x777671,1.0);scene.add(ambient);
+ const key=new T.DirectionalLight(0xfaf8f3,1.85);key.position.set(-10,43,24);key.target.position.copy(intoBuilding([CX,19,3.7]));scene.add(key,key.target);
  key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-15,right:15,top:25,bottom:-25,near:1,far:90});key.shadow.bias=-.00015;key.shadow.normalBias=.025;key.shadow.radius=3;
- const upperLight=new T.PointLight(0xf1f4f6,26,38,1.7);upperLight.position.set(CX,35,4.8);interiorWorld.add(upperLight);
+ const shaftFill=new T.DirectionalLight(0xf0f3f1,.25);shaftFill.position.copy(intoBuilding([CX+8,28,7]));shaftFill.target.position.copy(intoBuilding([CX,19,3.7]));scene.add(shaftFill,shaftFill.target);
+ const upperLight=new T.PointLight(0xf5f6f4,30,38,1.7);upperLight.position.set(CX,35,4.8);interiorWorld.add(upperLight);
  const texture=(kind)=>{const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d');let seed=9217;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
   ctx.fillStyle=kind==='metal'?'#a8acaf':'#8b8986';ctx.fillRect(0,0,512,512);
   if(kind==='metal'){for(let x=0;x<512;x++){const n=143+Math.floor(rnd()*24);ctx.strokeStyle=`rgba(${n},${n},${n},.13)`;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke();}}
@@ -66,7 +67,7 @@ export async function createWorld(host,onAction){
  diffuseColor.rgb=mix(vec3(${base}),diffuseColor.rgb,${detail});`);};
   mat.customProgramCacheKey=()=>`finish-${base}-${detail}`;return mat;
  }
- const concrete=finishAlbedo(material(new T.Color(1.55,1.54,1.49),1,0,{map:concreteTexture,normalMap:concreteNormal,normalScale:new T.Vector2(.34,.34),roughnessMap:concreteRoughness,envMapIntensity:.12}),'.42,.412,.39','.39');concrete.userData.tileSize=1.4;
+ const concrete=finishAlbedo(material(new T.Color(1.55,1.54,1.49),1,0,{map:concreteTexture,normalMap:concreteNormal,normalScale:new T.Vector2(.52,.52),roughnessMap:concreteRoughness,envMapIntensity:.22}),'.68,.665,.635','.65');concrete.userData.tileSize=1.4;
  // Cast-concrete formwork follows metre-scaled wall UVs, independent of the
  // small PBR grain. Derivative filtering keeps thin joints stable at a distance.
  const concreteColorFinish=concrete.onBeforeCompile;
@@ -76,6 +77,7 @@ export async function createWorld(host,onAction){
   shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFormNormal=normal;');
   shader.fragmentShader=`varying vec3 vFormNormal;
    float formHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+   float formNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(formHash(i),formHash(i+vec2(1.,0.)),f.x),mix(formHash(i+vec2(0.,1.)),formHash(i+vec2(1.,1.)),f.x),f.y);}
    `+shader.fragmentShader;
   shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
    vec2 wall=vMapUv*1.4,pitch=vec2(1.22,2.44);
@@ -84,7 +86,8 @@ export async function createWorld(host,onAction){
    vec2 joint=1.0-smoothstep(vec2(.003)-fw,vec2(.007)+fw,edge);
    float vertical=1.0-smoothstep(.3,.7,abs(vFormNormal.y));
    float jointMask=max(joint.x,joint.y)*vertical;
-   float panelVariation=(formHash(cell)-.5)*.055;
+   float panelVariation=(formHash(cell)-.5)*.028;
+   float casting=(formNoise(wall*.9)-.5)*.070+(formNoise(wall*4.7)-.5)*.022;
    vec2 ties=vec2(.61,1.22),tieCell=floor(wall/ties);
    vec2 offset=vec2(formHash(tieCell),formHash(tieCell+31.7))-.5;
    vec2 tie=mod(wall,ties)-ties*.5-offset*.025;
@@ -96,18 +99,26 @@ export async function createWorld(host,onAction){
    vec2 grainCenter=.2+.6*vec2(formHash(grainCell+19.0),formHash(grainCell+47.0));
    float grainRadius=.06+.10*formHash(grainCell+8.0),grainAA=max(fw.x,fw.y)*42.0;
    float pores=(1.0-smoothstep(grainRadius-grainAA,grainRadius+grainAA,length(grainLocal-grainCenter)))*exp(-grainAA*grainAA*2.0)*step(.4,formHash(grainCell+63.0));
-   diffuseColor.rgb*=1.0+panelVariation*vertical-jointMask*.17-holes*.38-rim*.045-drips*.035-pores*.18;
+   diffuseColor.rgb*=1.0+panelVariation*vertical+casting-jointMask*.13-holes*.30-rim*.035-drips*.025-pores*.16;
    #include <color_fragment>`);
  };
- concrete.customProgramCacheKey=()=> 'cast-concrete-reference-v17';
+ concrete.customProgramCacheKey=()=> 'cast-concrete-approved-v22';
  const steel=new T.MeshPhysicalMaterial({color:0xf3f5f6,map:stainlessColor,roughness:.82,metalness:.96,normalMap:stainlessNormal,normalScale:new T.Vector2(.12,.12),roughnessMap:stainlessRoughness,anisotropy:.45,anisotropyRotation:Math.PI/2,envMapIntensity:.95});steel.userData.tileSize=.65;
- const railFace=finishAlbedo(new T.MeshPhysicalMaterial({color:0xffffff,map:railMaps[0],metalness:1,roughness:.48,roughnessMap:railMaps[2],normalMap:railMaps[1],normalScale:new T.Vector2(.10,.10),anisotropy:.58,anisotropyRotation:Math.PI/2,envMapIntensity:1.5}),'.72,.74,.76','.20');
- const railSide=finishAlbedo(material(0xced4da,.92,1,{map:railMaps[0],normalMap:railMaps[1],normalScale:new T.Vector2(.18,.18),roughnessMap:railMaps[2],envMapIntensity:1.2}),'.40,.43,.46','.25');
+ const railFace=finishAlbedo(new T.MeshPhysicalMaterial({color:0xffffff,map:railMaps[0],metalness:.90,roughness:.58,roughnessMap:railMaps[2],normalMap:railMaps[1],normalScale:new T.Vector2(.065,.065),anisotropy:.58,anisotropyRotation:Math.PI/2,envMapIntensity:.82}),'.28,.30,.31','.24');
+ const railSide=finishAlbedo(material(0xe1e4e5,.78,.82,{map:railMaps[0],normalMap:railMaps[1],normalScale:new T.Vector2(.10,.10),roughnessMap:railMaps[2],envMapIntensity:.95}),'.26,.28,.29','.20');
+ // Keep the roughness map's fine machining variation without letting its dark
+ // bands turn entire running faces into a mirror-white or black stripe.
+ for(const [mat,minimum] of [[railFace,.38],[railSide,.48]]){
+  const finish=mat.onBeforeCompile,cache=mat.customProgramCacheKey();
+  mat.onBeforeCompile=shader=>{finish(shader);shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+ roughnessFactor=${minimum}+roughnessFactor*.28;`);};
+  mat.customProgramCacheKey=()=>`${cache}-satin-rail-v22-${minimum}`;
+ }
  const cableSteel=material(0x555d63,.62,.88,{roughnessMap:metalTexture,envMapIntensity:.3});
  const charcoal=material(0x353a3c,.72,.28,{roughnessMap:metalTexture,envMapIntensity:.3}),dark=material(0x1c2022,.88,.05),galvanized=material(0xb7bab8,.68,.82,{map:roofColor,normalMap:roofNormal,normalScale:new T.Vector2(.18,.18),roughnessMap:roofRoughness,envMapIntensity:.7});galvanized.userData.tileSize=1.2;
- const fittingZinc=finishAlbedo(material(0xd2d8d9,.82,.87,{map:roofColor,normalMap:roofNormal,normalScale:new T.Vector2(.06,.06),roughnessMap:roofRoughness,envMapIntensity:1.05}),'.48,.51,.52','.15');
- const framePaint=material(0x707e7e,.72,.5,{normalMap:roofNormal,normalScale:new T.Vector2(.04,.04),envMapIntensity:.75});
- const fittingBolt=material(0xb9c0c4,.36,.93,{envMapIntensity:1.25}),washer=material(0x50575b,.67,.82);
+ const fittingZinc=finishAlbedo(material(0xe1e3e2,.70,.78,{map:roofColor,normalMap:roofNormal,normalScale:new T.Vector2(.045,.045),roughnessMap:roofRoughness,envMapIntensity:1.0}),'.30,.31,.31','.13');
+ const framePaint=material(0x818c8a,.72,.5,{normalMap:roofNormal,normalScale:new T.Vector2(.04,.04),envMapIntensity:.75});
+ const fittingBolt=material(0xd1d4d5,.42,.93,{envMapIntensity:.95}),washer=material(0x7a7e80,.67,.82);
  const cableRubber=material(0x272d30,.9,.03),safetyYellow=material(0xc2a344,.73,.12),stopRed=material(0x9e3025,.55,.08),labelPlate=material(0xc8c9bd,.9,.05);
  const fittings={zinc:fittingZinc,frame:framePaint,bolt:fittingBolt,washer,cable:cableRubber,yellow:safetyYellow,red:stopRed,label:labelPlate};
  const joint=material(0x64635e,.96,0);
@@ -226,7 +237,7 @@ export async function createWorld(host,onAction){
   box(landingDoors,0,y,-.35,6.1,.06,.04,charcoal);
   // Back of landing door assembly and header, visible between rails.
   box(landingDoors,0,y+.12+doorHeight/2,-.28,2.5,doorHeight,.06,galvanized);box(landingDoors,0,y+.12+doorHeight/2,-.235,.035,doorHeight-.05,.015,dark);
-  box(landingDoors,0,y+height-.12,-.12,2.9,.22,.28,charcoal);box(landingDoors,0,y+.05,-.1,2.9,.12,.35,steel);
+  box(landingDoors,0,y+height-.12,-.12,2.9,.22,.28,galvanized);box(landingDoors,0,y+.05,-.1,2.9,.12,.35,steel);
   if(floor%2===0){box(shaft,-2.96,y+1.5,.15,.07,.68,.16,charcoal);box(shaft,-2.9,y+1.5,.15,.025,.57,.08,lightMat);}
  }
  for(const sign of[-1,1]){railBar(sign*2.43,3.7,.065,.3);railBar(sign*2.30,3.7,.24,.1,true);}
@@ -239,14 +250,14 @@ export async function createWorld(host,onAction){
  for(let i=0;i<5;i++){const ring=new T.Mesh(new T.TorusGeometry(.62,.012,6,40),dark);ring.position.set(.15,.88,.11+i*.08);machinery.add(ring);}
  const ropes=new T.Group();shaft.add(ropes);for(let i=0;i<5;i++)cyl(ropes,-1.7+i*.09,0,3.85,.012,1,cableSteel);
  const weight=new T.Group();shaft.add(weight);box(weight,2.66,0,.6,.34,3.4,1.05,charcoal);for(let i=0;i<10;i++)box(weight,2.66,-1.45+i*.31,.6,.4,.25,1.1,galvanized);
- const lowLight=new T.PointLight(0xe9edf0,16,22,1.7);lowLight.position.set(CX-1.5,17,.4);interiorWorld.add(lowLight);
+ const lowLight=new T.PointLight(0xf1f3f2,22,22,1.7);lowLight.position.set(CX-1.5,17,.4);interiorWorld.add(lowLight);
  // The cabin is a geometric space. Photographic projection supplies its brushed-metal detail.
  const cabin=new T.Group();cabin.scale.y=CABIN_HEIGHT_SCALE;cabin.position.set(CX,5,CZ);cabin.rotation.y=Math.PI;interiorWorld.add(cabin);
  // Cabin-only reflected lighting: neutral wall bounce and two broad ceiling
- // diffusers. Generated once, in cabin coordinates; the shaft lighting is unchanged.
+ // diffusers. Generated once, in cabin coordinates, with the approved neutral finish.
  const cabinEnvironment=(()=>{
-  const room=new T.Scene();room.background=new T.Color(.16,.17,.18);
-  const walls=[.22,.22,.36,.075,.19,.16].map(v=>new T.MeshBasicMaterial({color:new T.Color(v,v*1.01,v*1.015),side:T.BackSide}));
+  const room=new T.Scene();room.background=new T.Color(.30,.305,.305);
+  const walls=[.34,.34,.50,.14,.32,.28].map(v=>new T.MeshBasicMaterial({color:new T.Color(v,v*1.005,v),side:T.BackSide}));
   const shell=new T.Mesh(new T.BoxGeometry(4.4,3.6,4.5),walls);room.add(shell);
   const c=document.createElement('canvas');c.width=64;c.height=256;const ctx=c.getContext('2d'),pixels=ctx.createImageData(64,256);
   for(let y=0;y<256;y++)for(let x=0;x<64;x++){
@@ -264,7 +275,7 @@ export async function createWorld(host,onAction){
  })();
  const refCamera=new T.PerspectiveCamera(50,1672/941,.01,50);refCamera.position.set(0,1.9,-1.8);refCamera.lookAt(0,1.9,2.05);refCamera.updateMatrixWorld();
  const photoMatrix=new T.Matrix4().multiplyMatrices(refCamera.projectionMatrix,refCamera.matrixWorldInverse);
- const photoMaterial=new T.ShaderMaterial({uniforms:{photo:{value:interior},grain:{value:metalTexture},baseColor:{value:new T.Color(0x848682)},surfaceMetal:{value:1},surfaceKind:{value:0},pbrColor:{value:stainlessColor},pbrNormal:{value:stainlessNormal},pbrRoughness:{value:stainlessRoughness},reflectionMap:{value:null},layerOpacity:{value:1}},side:T.DoubleSide,toneMapped:false,
+ const photoMaterial=new T.ShaderMaterial({uniforms:{photo:{value:interior},grain:{value:metalTexture},baseColor:{value:new T.Color(0xb4b6b5)},surfaceMetal:{value:1},surfaceKind:{value:0},pbrColor:{value:stainlessColor},pbrNormal:{value:stainlessNormal},pbrRoughness:{value:stainlessRoughness},reflectionMap:{value:null},layerOpacity:{value:1}},side:T.DoubleSide,toneMapped:false,
   defines:{ENVMAP_TYPE_CUBE_UV:'',CUBEUV_TEXEL_WIDTH:1/cabinEnvironment.texture.image.width,CUBEUV_TEXEL_HEIGHT:1/cabinEnvironment.texture.image.height,CUBEUV_MAX_MIP:(Math.log2(cabinEnvironment.texture.image.height)-2).toFixed(1)},
   vertexShader:`attribute vec4 photoCoord; varying vec4 vPhoto; varying vec3 vLocal; varying vec3 vLocalNormal; varying vec3 vSurfaceNormal; varying vec3 vView; varying vec3 vCabinView;
    void main(){
@@ -308,12 +319,12 @@ export async function createWorld(host,onAction){
      float stone=texture2D(grain,vLocal.xz*.65).r;
      vec2 tile=abs(fract(vLocal.xz/.9)-.5);
      float grout=smoothstep(.489,.499,max(tile.x,tile.y));
-     fallback=vec3(.065,.075,.082)*(0.8+stone*.85)*(1.0-grout*.23);
+     fallback=vec3(.14,.145,.15)*(0.8+stone*.85)*(1.0-grout*.23);
     }else if(surfaceKind>1.5){
      float brushed=texture2D(grain,vLocal.xz*.8).r;
      float seam=1.0-smoothstep(.004,.012,abs(abs(vLocal.x)-.72));
      float light=(1.0-smoothstep(.022,.038,abs(abs(vLocal.x)-1.72)))*smoothstep(-1.95,-1.8,vLocal.z)*(1.0-smoothstep(1.65,1.8,vLocal.z));
-     fallback=vec3(.16,.175,.185)*(.88+brushed*.2)*(1.0-seam*.35)+vec3(.58,.6,.61)*light;
+     fallback=vec3(.32,.33,.33)*(.92+brushed*.13)*(1.0-seam*.26)+vec3(.58,.6,.61)*light;
     }
     vec3 sampleColor=texture2D(photo,clamp(uv,vec2(.001),vec2(.999))).rgb;
     float indicator=step(770.0/1672.0,uv.x)*step(uv.x,902.0/1672.0)*step(1.0-110.0/941.0,uv.y)*step(uv.y,1.0-60.0/941.0);
@@ -325,8 +336,8 @@ export async function createWorld(host,onAction){
     // Soft satin reflection follows the car's ceiling rather than the external
     // shaft. A mild anisotropic spread retains hairlines without glitter.
     vec2 metalUv=abs(vLocalNormal.y)>.5?vLocal.xz/.65:vec2(vLocal.y,abs(vLocalNormal.x)>.5?vLocal.z:vLocal.x)/.65;
-    float rough=clamp(texture2D(pbrRoughness,metalUv).g*.28+.36,.40,.60);
-    vec3 detail=texture2D(pbrNormal,metalUv).xyz*2.0-1.0;detail.xy*=.085;
+    float rough=clamp(texture2D(pbrRoughness,metalUv).g*.22+.44,.46,.64);
+    vec3 detail=texture2D(pbrNormal,metalUv).xyz*2.0-1.0;detail.xy*=.045;
     vec3 localNormal=normalize(vLocalNormal),brushedNormal=normalize(materialFrame(-vCabinView,localNormal,metalUv)*detail);
     vec3 reflected=reflect(-normalize(vCabinView),brushedNormal);
     vec3 grainDirection=abs(vLocalNormal.y)>.5?vec3(0.0,0.0,1.0):vec3(0.0,1.0,0.0);
@@ -340,7 +351,7 @@ export async function createWorld(host,onAction){
     vec3 tint=texture2D(pbrColor,metalUv).rgb;
     finish=mix(finish,vec3(luminance)*vec3(.99,1.0,1.01),.17*finishMask);
     finish*=1.0+(tint-vec3(.42))*.08*finishMask;
-    finish=mix(finish,reflectedLight*vec3(.96,.98,1.0),(.18+.12*grazing)*finishMask);
+    finish=mix(finish,reflectedLight*vec3(.96,.98,1.0),(.10+.08*grazing)*finishMask);
     gl_FragColor=vec4(finish,layerOpacity);
     #include <colorspace_fragment>
    }`
@@ -407,11 +418,13 @@ export async function createWorld(host,onAction){
  roof.traverse(o=>{if(!o.isMesh)return;const original=o.material;if(!roofMaterials.has(original)){const faded=original.clone();faded.onBeforeCompile=original.onBeforeCompile;faded.customProgramCacheKey=original.customProgramCacheKey;faded.transparent=false;faded.depthWrite=true;roofMaterials.set(original,faded);}o.material=roofMaterials.get(original);});
  const ceiling=photoQuad([[-2.15,3.52,-2.15],[2.15,3.52,-2.15],[2.15,3.52,2.05],[-2.15,3.52,2.05]]);
  ceiling.material=clonePhotoMaterial();ceiling.material.uniforms.surfaceKind.value=2;ceiling.material.transparent=true;ceiling.material.depthWrite=false;ceiling.material.side=T.FrontSide;
- // A shallow textured door recess and sill add true depth at the opening.
- for(const x of[left-.04,right+.04])box(cabin,x,(top+bottom)/2,2.12,.07,top-bottom+.1,.22,charcoal);
+ // Satin jambs keep the approved bright door finish continuous through the
+ // geometric recess; the inner gasket alone remains dark.
+ const cabinJamb=material(0xc4c8c9,.64,.82,{map:stainlessColor,normalMap:stainlessNormal,normalScale:new T.Vector2(.04,.04),roughnessMap:stainlessRoughness,envMapIntensity:.7});
+ for(const x of[left-.04,right+.04])box(cabin,x,(top+bottom)/2,2.12,.07,top-bottom+.1,.22,cabinJamb);
  box(cabin,mid,bottom-.03,2.15,right-left+.12,.07,.35,steel);
  for(const z of[2.01,2.09,2.17])box(cabin,mid,bottom+.01,z,right-left,.006,.012,dark);
- const frameTop=box(cabin,mid,top+.035,2.1,right-left+.12,.08,.2,charcoal);
+ const frameTop=box(cabin,mid,top+.035,2.1,right-left+.12,.08,.2,cabinJamb);
  // Slim stainless returns catch the light around the photographed door frame.
  for(const x of[left-.012,right+.012])box(cabin,x,(top+bottom)/2,2.015,.022,top-bottom,.05,steel);
  box(cabin,mid,top+.012,2.015,right-left+.044,.024,.05,steel);
@@ -468,7 +481,7 @@ export async function createWorld(host,onAction){
   camera.fov=mix(startFov,mobile?65:51,phase(u,.5,1.45));camera.fov=mix(camera.fov,interiorFov,phase(u,1.85,2.5));camera.updateProjectionMatrix();
   const lens=1-phase(u,0,.85);camera.projectionMatrix.elements[8]=lensX*lens;camera.projectionMatrix.elements[9]=lensY*lens;camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();camera.updateMatrixWorld();
   entry.value=phase(u,.08,.58);reveal.value=Math.max(peek*.64,phase(u,.04,.58));updateOpening();cityPlane.visible=camera.position.z>8.05;
- const interiorLight=phase(u,.18,.85);ambient.intensity=mix(.58,.78,interiorLight);key.intensity=mix(1.05,1.5,interiorLight);upperLight.intensity=mix(19,26,interiorLight);
+ const interiorLight=phase(u,.18,.85);ambient.intensity=mix(.58,1.0,interiorLight);key.intensity=mix(1.05,1.85,interiorLight);upperLight.intensity=mix(19,30,interiorLight);
   const rise=phase(u,.92,2.12);cabin.position.y=mix(5,18,rise);weight.position.y=31-(cabin.position.y-5);
   const cable=Math.max(.1,36.9-(cabin.position.y+4.45*CABIN_HEIGHT_SCALE));ropes.scale.y=cable;ropes.position.y=cabin.position.y+4.45*CABIN_HEIGHT_SCALE+cable*.5;
   const roofOpacity=1-phase(u,1.48,2.04)*(1-phase(u,2.32,2.58));

@@ -85,10 +85,10 @@ export function createShaftWallMaterial(concrete,side,levels){
    }
    float contactAA=max(max(fwidth(contactWall.x),fwidth(contactWall.y))*.65,.001);
    float plateDistance=fittingDistance(vec2(contactWall.x-3.7,anchorDy),vec2(.23,.16));
-   float plateContact=.48*fittingFalloff(plateDistance,.045,contactAA)+.13*fittingFalloff(plateDistance,.14,contactAA);
+   float plateContact=.42*fittingFalloff(plateDistance,.035,contactAA)+.10*fittingFalloff(plateDistance,.12,contactAA);
    // The open arm sits off the wall: a softer, slightly lower shadow, not a black outline.
    float armDistance=fittingDistance(vec2(contactWall.x-3.73,anchorDy+.085),vec2(.145,.075));
-   float armShade=.12*fittingFalloff(armDistance,.23,contactAA);
+   float armShade=.15*fittingFalloff(armDistance,.18,contactAA);
    float railShade=.055*exp(-pow((contactWall.x-3.74)/.29,2.0));
    float serviceCenter=${side<0?'.28':'1.0'};
    float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,anchorDy),vec2(${side<0?'.31,.05':'.24,.06'}));
@@ -100,7 +100,7 @@ export function createShaftWallMaterial(concrete,side,levels){
    reflectedLight.directDiffuse*=1.0-wallOcclusion*.30;
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v19-${side}-${anchors.length}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v22-${side}-${anchors.length}`;
  return mat;
 }
 
