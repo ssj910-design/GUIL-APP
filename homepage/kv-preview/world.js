@@ -1,6 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {addShaftHardware,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261208-v23g';
-import {createShaftMetalFinish} from './shaft-metal.js?v=20261208-v23g';
+import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261208-v24';
+import {createShaftMetalFinish} from './shaft-metal.js?v=20261208-v24';
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
 const phase=(u,a,b)=>smooth((u-a)/(b-a));
@@ -229,7 +229,6 @@ export async function createWorld(host,onAction){
   // Back of landing door assembly and header, visible between rails.
   box(landingDoors,0,y+.12+doorHeight/2,-.28,2.5,doorHeight,.06,galvanized);box(landingDoors,0,y+.12+doorHeight/2,-.235,.035,doorHeight-.05,.015,dark);
   box(landingDoors,0,y+height-.12,-.12,2.9,.22,.28,galvanized);box(landingDoors,0,y+.05,-.1,2.9,.12,.35,steel);
-  if(floor%2===0){box(shaft,-2.96,y+1.5,.15,.07,.68,.16,charcoal);box(shaft,-2.9,y+1.5,.15,.025,.57,.08,lightMat);}
  }
  // The camera-facing wall must read as stacked landing-door backs, not an
  // open staircase through the facade's floor returns (approved material study).
@@ -244,7 +243,8 @@ export async function createWorld(host,onAction){
   for(const x of [-1.82,1.82])box(frontClosure,x,y+.12+dh/2,7.795,.035,dh-.08,.035,shaftMetal.zinc);
  }
  for(const sign of[-1,1]){railBar(sign*2.43,3.7,.065,.3);railBar(sign*2.30,3.7,.24,.1,true);}
- addShaftHardware(shaft,landingDoors,floorLevels,{...fittings,zinc:shaftMetal.zinc,bolt:shaftMetal.bolt});
+ addShaftHardware(shaft,landingDoors,floorLevels,{...fittings,zinc:shaftMetal.zinc,bolt:shaftMetal.bolt,washer:shaftMetal.zinc});
+ addShaftLights(shaft,{zinc:shaftMetal.zinc});
  const dummy=new T.Object3D();
  const machinery=new T.Group();machinery.position.set(0,36.5,3.7);shaft.add(machinery);
  for(const x of [-2.5,2.5])box(machinery,x,0,0,.28,.35,5.4,charcoal);

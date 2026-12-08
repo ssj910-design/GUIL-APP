@@ -1,5 +1,9 @@
 import * as T from './vendor/three.module.min.js';
 
+// Measured against the approved shaft still at the unchanged 02 camera pose.
+// Coordinates belong to the shaft, not the screen, so they retain parallax.
+const shaftLightLayout=[{y:24.82,z:.52},{y:20.33,z:.65},{y:12.70,z:.95},{y:5.10,z:.95}];
+
 // Small, repeated fittings share geometry and draw calls. Dimensions are visual
 // references for this KV, not a manufacturer-specific installation drawing.
 function hardwareBatch(parent, precisionMetal=false) {
@@ -44,6 +48,21 @@ function hardwareBatch(parent, precisionMetal=false) {
  function bolt(position,normal,mat,washerMat,radius=.025){
   const n=new T.Vector3(...normal).normalize(),base=new T.Vector3(...position);
   const e=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),n)),rotation=[e.x,e.y,e.z];
+  if(precisionMetal){
+   // A closed, bevelled hex nut on a full circular washer. The former generic
+   // rounded cylinders lost the head profile and looked like crescent cut-outs.
+   const washer=geometry('reference-washer',()=>new T.LatheGeometry([[.50,-.5],[1.40,-.5],[1.50,-.27],[1.50,.27],[1.40,.5],[.50,.5],[.50,-.5]].map(p=>new T.Vector2(...p)),32));
+   const head=geometry('reference-hex-head',()=>{
+    const shape=new T.Shape();
+    for(let i=0;i<6;i++){const a=i*Math.PI/3,xy=[Math.cos(a)*.90,Math.sin(a)*.90];i?shape.lineTo(...xy):shape.moveTo(...xy);}shape.closePath();
+    const g=new T.ExtrudeGeometry(shape,{depth:.8,bevelEnabled:true,bevelSize:.085,bevelThickness:.1,bevelSegments:2,steps:1});
+    g.translate(0,0,-.4);g.rotateX(-Math.PI/2);return g;
+   });
+   put(washer,washerMat,base.clone().addScaledVector(n,.004).toArray(),rotation,[radius,.008,radius]);
+   put(head,mat,base.clone().addScaledVector(n,.023).toArray(),rotation,[radius,.028,radius]);
+   cylinder(radius*.43,.010,mat,base.clone().addScaledVector(n,.040).toArray(),rotation,20);
+   return;
+  }
   cylinder(radius*1.5,.006,washerMat,base.clone().addScaledVector(n,.003).toArray(),rotation);
   cylinder(radius,.018,mat,base.clone().addScaledVector(n,.014).toArray(),rotation,6);
   cylinder(radius*.53,.008,mat,base.clone().addScaledVector(n,.026).toArray(),rotation,8);
@@ -84,7 +103,7 @@ export function createShaftWallMaterial(concrete,side,levels){
     if(abs(dy)<abs(anchorDy))anchorDy=dy;
    }
    float contactAA=max(max(fwidth(contactWall.x),fwidth(contactWall.y))*.65,.001);
-   float plateDistance=fittingDistance(vec2(contactWall.x-3.7,anchorDy),vec2(.23,.16));
+   float plateDistance=fittingDistance(vec2(contactWall.x-3.7,anchorDy),vec2(.43,.13));
    float plateContact=.34*fittingFalloff(plateDistance,.022,contactAA)+.18*fittingFalloff(plateDistance,.095,contactAA);
    // The open arm sits off the wall: a softer, slightly lower shadow, not a black outline.
    float armDistance=fittingDistance(vec2(contactWall.x-3.74,anchorDy+.13),vec2(.18,.075));
@@ -100,27 +119,27 @@ export function createShaftWallMaterial(concrete,side,levels){
    reflectedLight.directDiffuse*=1.0-wallOcclusion*.30;
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v23-${side}-${anchors.length}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v24-${side}-${anchors.length}`;
  return mat;
 }
 
 export function addShaftHardware(shaft,landingDoors,levels,m){
  const h=hardwareBatch(shaft,true),doors=hardwareBatch(landingDoors,true);
- const anchorPlate=h.plate(.46,.32,.014,[[0,.105,.022],[0,-.105,.022]]);
- const arm=h.channel(.65,.28,.13,.012),clip=h.plate(.14,.07,.012);
+ const anchorPlate=h.plate(.86,.26,.020,[[-.33,0,.023],[.33,0,.023]]);
+ const arm=h.channel(.65,.30,.15,.014),clip=h.plate(.18,.10,.018);
  const servicePlate=h.plate(.62,.10,.012),trayPlate=h.plate(.48,.12,.012);
  for(let f=0;f<levels.length-1;f++){
   const y=levels[f]+.35;
   for(const sign of [-1,1]){
    // Anchored wall plate → open folded arm → thin rail clips; no solid blocks.
    h.put(anchorPlate,m.zinc,[sign*3.045,y,3.7],[0,Math.PI/2,0]);
-   for(const dy of [-.095,.095])for(const z of [3.56,3.84])h.bolt([sign*3.032,y+dy,z],[-sign,0,0],m.bolt,m.washer);
+   for(const z of [3.37,4.03])h.bolt([sign*3.025,y,z],[-sign,0,0],m.bolt,m.washer,.034);
    h.put(arm,m.zinc,[sign*2.70,y-.055,3.7],[0,Math.PI/2,0]);
    h.box([.38,.012,.42],m.zinc,[sign*2.38,y+.016,3.7]);
-   for(const z of [3.55,3.85]){
+   for(const z of [3.48,3.92]){
     h.put(clip,m.bolt,[sign*2.35,y+.036,z],[-Math.PI/2,0,0]);
     h.box([.025,.032,.07],m.bolt,[sign*2.29,y+.047,z]);
-    h.bolt([sign*2.40,y+.043,z],[0,1,0],m.bolt,m.washer,.021);
+    h.bolt([sign*2.40,y+.049,z],[0,1,0],m.bolt,m.washer,.030);
    }
   }
   h.put(servicePlate,m.zinc,[-3.045,y,.28],[0,Math.PI/2,0]);
@@ -145,6 +164,23 @@ export function addShaftHardware(shaft,landingDoors,levels,m){
  for(let y=.5;y<36.8;y+=.62)h.box([.018,.023,.44],m.zinc,[2.985,y,1]);
  for(const z of [.88,1,1.12])h.cylinder(.014,36.8,m.cable,[2.947,18.4,z]);
  h.flush();doors.flush();
+}
+
+export function addShaftLights(shaft,m){
+ const h=hardwareBatch(shaft,true);
+ const diffuser=new T.MeshStandardMaterial({color:0xf2f1e8,emissive:0xfffcf2,emissiveIntensity:3.0,roughness:.55,metalness:0});
+ const cap=new T.MeshStandardMaterial({color:0x5e6466,roughness:.6,metalness:.55});
+ for(const {y,z} of shaftLightLayout){
+  // A raised linear luminaire: mounting feet, reflector, diffuser and end caps.
+  for(const dy of [-.44,.44]){
+   h.box([.055,.12,.15],m.zinc,[-3.025,y+dy,z]);
+   h.box([.12,.035,.11],m.zinc,[-2.94,y+dy,z]);
+  }
+  h.box([.055,1.32,.18],m.zinc,[-2.925,y,z]);
+  h.cylinder(.046,1.14,diffuser,[-2.85,y,z],[0,0,0],24);
+  for(const dy of [-.61,.61])h.cylinder(.058,.085,cap,[-2.85,y+dy,z],[0,0,0],24);
+ }
+ h.flush();
 }
 
 export function addRoofHardware(roof,m){
