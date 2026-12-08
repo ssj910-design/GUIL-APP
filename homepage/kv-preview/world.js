@@ -1,5 +1,6 @@
 import * as T from './vendor/three.module.min.js';
-import {addShaftHardware,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261207-v22';
+import {addShaftHardware,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261208-v23g';
+import {createShaftMetalFinish} from './shaft-metal.js?v=20261208-v23g';
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
 const phase=(u,a,b)=>smooth((u-a)/(b-a));
@@ -27,8 +28,6 @@ export async function createWorld(host,onAction){
  for(const t of [exterior,interior,concreteTexture,stainlessColor,roofColor]){t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);}
  const pbrTextures=[concreteTexture,concreteNormal,concreteRoughness,stainlessColor,stainlessNormal,stainlessRoughness,roofColor,roofNormal,roofRoughness];
  for(const t of pbrTextures){t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),8);}
- // Rotate the rail maps together so machining follows the vertical running face.
- const railMaps=[stainlessColor,stainlessNormal,stainlessRoughness].map(t=>{const m=t.clone();m.center.set(.5,.5);m.rotation=Math.PI/2;m.needsUpdate=true;return m;});
  // Neutral concrete bounce and broad service lights match the approved silver
  // material study. Highlight shape still changes with the actual 3D viewing angle.
  const reflectionRoom=new T.Scene();reflectionRoom.background=new T.Color(0x535656);
@@ -104,16 +103,8 @@ export async function createWorld(host,onAction){
  };
  concrete.customProgramCacheKey=()=> 'cast-concrete-approved-v22';
  const steel=new T.MeshPhysicalMaterial({color:0xf3f5f6,map:stainlessColor,roughness:.82,metalness:.96,normalMap:stainlessNormal,normalScale:new T.Vector2(.12,.12),roughnessMap:stainlessRoughness,anisotropy:.45,anisotropyRotation:Math.PI/2,envMapIntensity:.95});steel.userData.tileSize=.65;
- const railFace=finishAlbedo(new T.MeshPhysicalMaterial({color:0xffffff,map:railMaps[0],metalness:.90,roughness:.58,roughnessMap:railMaps[2],normalMap:railMaps[1],normalScale:new T.Vector2(.065,.065),anisotropy:.58,anisotropyRotation:Math.PI/2,envMapIntensity:.82}),'.28,.30,.31','.24');
- const railSide=finishAlbedo(material(0xe1e4e5,.78,.82,{map:railMaps[0],normalMap:railMaps[1],normalScale:new T.Vector2(.10,.10),roughnessMap:railMaps[2],envMapIntensity:.95}),'.26,.28,.29','.20');
- // Keep the roughness map's fine machining variation without letting its dark
- // bands turn entire running faces into a mirror-white or black stripe.
- for(const [mat,minimum] of [[railFace,.38],[railSide,.48]]){
-  const finish=mat.onBeforeCompile,cache=mat.customProgramCacheKey();
-  mat.onBeforeCompile=shader=>{finish(shader);shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
- roughnessFactor=${minimum}+roughnessFactor*.28;`);};
-  mat.customProgramCacheKey=()=>`${cache}-satin-rail-v22-${minimum}`;
- }
+ const shaftMetal=createShaftMetalFinish(renderer,stainlessColor,stainlessRoughness,roofColor);
+ const railFace=shaftMetal.rail,railSide=shaftMetal.zinc;
  const cableSteel=material(0x555d63,.62,.88,{roughnessMap:metalTexture,envMapIntensity:.3});
  const charcoal=material(0x353a3c,.72,.28,{roughnessMap:metalTexture,envMapIntensity:.3}),dark=material(0x1c2022,.88,.05),galvanized=material(0xb7bab8,.68,.82,{map:roofColor,normalMap:roofNormal,normalScale:new T.Vector2(.18,.18),roughnessMap:roofRoughness,envMapIntensity:.7});galvanized.userData.tileSize=1.2;
  const fittingZinc=finishAlbedo(material(0xe1e3e2,.70,.78,{map:roofColor,normalMap:roofNormal,normalScale:new T.Vector2(.045,.045),roughnessMap:roofRoughness,envMapIntensity:1.0}),'.30,.31,.31','.13');
@@ -139,7 +130,7 @@ export async function createWorld(host,onAction){
  // Millimetre-sized chamfers give the guide rail an actual reflective edge.
  // Broad running faces are machined steel; narrow returns retain a satin finish.
  function railBar(x,z,w,d,running=false){
-  const r=Math.min(.0035,w*.1,d*.1),a=w/2,b=d/2,profile=[[-a+r,-b],[a-r,-b],[a,-b+r],[a,b-r],[a-r,b],[-a+r,b],[-a,b-r],[-a,-b+r]],positions=[],uvs=[],g=new T.BufferGeometry();
+  const r=Math.min(.007,w*.15,d*.15),a=w/2,b=d/2,profile=[[-a+r,-b],[a-r,-b],[a,-b+r],[a,b-r],[a-r,b],[-a+r,b],[-a,b-r],[-a,-b+r]],positions=[],uvs=[],g=new T.BufferGeometry();
   function vertex(p,y,u){positions.push(p[0],y,p[1]);uvs.push(u,y/.65);}
   let distance=0;
   for(let i=0;i<8;i++){
@@ -240,15 +231,27 @@ export async function createWorld(host,onAction){
   box(landingDoors,0,y+height-.12,-.12,2.9,.22,.28,galvanized);box(landingDoors,0,y+.05,-.1,2.9,.12,.35,steel);
   if(floor%2===0){box(shaft,-2.96,y+1.5,.15,.07,.68,.16,charcoal);box(shaft,-2.9,y+1.5,.15,.025,.57,.08,lightMat);}
  }
+ // The camera-facing wall must read as stacked landing-door backs, not an
+ // open staircase through the facade's floor returns (approved material study).
+ const frontClosure=new T.Group();shaft.add(frontClosure);
+ box(frontClosure,0,16.05,7.96,6.3,32.4,.16,concrete);
+ for(let floor=0;floor<floorLevels.length-2;floor++){
+  const y=floorLevels[floor],height=floorLevels[floor+1]-y,dh=Math.min(2.45,height-.24);
+  if(y+dh>32.2)continue;
+  box(frontClosure,0,y+.12+dh/2,7.846,5.5,dh,.048,shaftMetal.panel);
+  for(const x of [-2.77,0,2.77])box(frontClosure,x,y+.12+dh/2,7.79,.045,dh+.04,.055,shaftMetal.zinc);
+  for(const dy of [0,dh])box(frontClosure,0,y+.12+dy,7.785,5.60,.06,.065,shaftMetal.zinc);
+  for(const x of [-1.82,1.82])box(frontClosure,x,y+.12+dh/2,7.795,.035,dh-.08,.035,shaftMetal.zinc);
+ }
  for(const sign of[-1,1]){railBar(sign*2.43,3.7,.065,.3);railBar(sign*2.30,3.7,.24,.1,true);}
- addShaftHardware(shaft,landingDoors,floorLevels,fittings);
+ addShaftHardware(shaft,landingDoors,floorLevels,{...fittings,zinc:shaftMetal.zinc,bolt:shaftMetal.bolt});
  const dummy=new T.Object3D();
  const machinery=new T.Group();machinery.position.set(0,36.5,3.7);shaft.add(machinery);
  for(const x of [-2.5,2.5])box(machinery,x,0,0,.28,.35,5.4,charcoal);
  box(machinery,0,.22,0,3.7,.16,2.1,galvanized);box(machinery,-.8,.55,0,1.2,.62,1.3,charcoal);
  const wheel=new T.Mesh(new T.CylinderGeometry(.63,.63,.4,40),steel);wheel.rotation.x=Math.PI/2;wheel.position.set(.15,.88,.28);machinery.add(wheel);
  for(let i=0;i<5;i++){const ring=new T.Mesh(new T.TorusGeometry(.62,.012,6,40),dark);ring.position.set(.15,.88,.11+i*.08);machinery.add(ring);}
- const ropes=new T.Group();shaft.add(ropes);for(let i=0;i<5;i++)cyl(ropes,-1.7+i*.09,0,3.85,.012,1,cableSteel);
+ const ropes=new T.Group();shaft.add(ropes);for(let i=0;i<5;i++)cyl(ropes,-.18+i*.09,0,.34,.012,1,cableSteel);
  const weight=new T.Group();shaft.add(weight);box(weight,2.66,0,.6,.34,3.4,1.05,charcoal);for(let i=0;i<10;i++)box(weight,2.66,-1.45+i*.31,.6,.4,.25,1.1,galvanized);
  const lowLight=new T.PointLight(0xf1f3f2,22,22,1.7);lowLight.position.set(CX-1.5,17,.4);interiorWorld.add(lowLight);
  // The cabin is a geometric space. Photographic projection supplies its brushed-metal detail.
@@ -491,12 +494,12 @@ export async function createWorld(host,onAction){
   }ceiling.material.uniforms.layerOpacity.value=roofOpacity;roof.visible=ceiling.visible=roofOpacity>.002;
   // Rails and walls stay in the same world; the camera physically passes their foreground edges.
   leafLeft.position.x=-(right-left)*.51*door;leafRight.position.x=(right-left)*.51*door;
-  backWall.visible=u<2.3;landingDoors.visible=u<2.3;canControl=u>2.3&&u<2.88;renderer.domElement.style.pointerEvents=u>.6?'auto':'none';
+  frontClosure.visible=fromBuilding(p).z<7.65&&u<2.3;backWall.visible=u<2.3;landingDoors.visible=u<2.3;canControl=u>2.3&&u<2.88;renderer.domElement.style.pointerEvents=u>.6?'auto':'none';
   renderer.render(scene,camera);
   const hotspot=openingWorld[0].clone().add(openingWorld[2]).multiplyScalar(.5).project(camera);
   const projected=openingWorld.map(p=>p.clone().project(camera));
   return {hotspot:{x:(hotspot.x*.5+.5)*w,y:(-.5*hotspot.y+.5)*h},hoverBox:{left:Math.min(...projected.map(p=>(p.x*.5+.5)*w)),right:Math.max(...projected.map(p=>(p.x*.5+.5)*w)),top:Math.min(...projected.map(p=>(-.5*p.y+.5)*h)),bottom:Math.max(...projected.map(p=>(-.5*p.y+.5)*h))},camera:p,carY:cabin.position.y,roofOpacity};
  }
- function dispose(){renderer.dispose();environment.dispose();cabinEnvironment.dispose();pbrTextures.forEach(t=>t.dispose());railMaps.forEach(t=>t.dispose());scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();}});}
+ function dispose(){renderer.dispose();environment.dispose();cabinEnvironment.dispose();shaftMetal.environment.dispose();pbrTextures.forEach(t=>t.dispose());scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();}});}
  setFloor(7);return {resize,update,setFloor,dispose,canvas:renderer.domElement};
 }

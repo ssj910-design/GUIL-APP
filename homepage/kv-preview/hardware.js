@@ -2,7 +2,7 @@ import * as T from './vendor/three.module.min.js';
 
 // Small, repeated fittings share geometry and draw calls. Dimensions are visual
 // references for this KV, not a manufacturer-specific installation drawing.
-function hardwareBatch(parent) {
+function hardwareBatch(parent, precisionMetal=false) {
  const geometries=new Map(),batches=new Map(),pose=new T.Object3D();
  function geometry(key,make){if(!geometries.has(key))geometries.set(key,make());return geometries.get(key);}
  function put(g,mat,position,rotation=[0,0,0],scale=[1,1,1]){
@@ -19,7 +19,7 @@ function hardwareBatch(parent) {
    s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);
    s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);
    for(const [hx,hy,hr] of holes){const hole=new T.Path();hole.absellipse(hx,hy,hr,hr,0,Math.PI*2,true);s.holes.push(hole);}
-   const bevel=Math.min(.0015,d*.14),g=new T.ExtrudeGeometry(s,{depth:d-2*bevel,steps:1,curveSegments:4,bevelEnabled:true,bevelThickness:bevel,bevelSize:bevel,bevelSegments:1});
+   const bevel=Math.min(precisionMetal?.0035:.0015,d*(precisionMetal?.18:.14)),g=new T.ExtrudeGeometry(s,{depth:d-2*bevel,steps:1,curveSegments:4,bevelEnabled:true,bevelThickness:bevel,bevelSize:bevel,bevelSegments:precisionMetal?3:1});
    g.translate(0,0,-(d-2*bevel)/2);return g;
   });
  }
@@ -27,14 +27,14 @@ function hardwareBatch(parent) {
   return geometry(`channel:${length}:${width}:${height}:${thickness}`,()=>{
    const a=width/2,b=height/2,t=thickness,s=new T.Shape();
    [[-a,-b],[a,-b],[a,b],[a-t,b],[a-t,-b+t],[-a+t,-b+t],[-a+t,b],[-a,b]].forEach(([x,y],i)=>i?s.lineTo(x,y):s.moveTo(x,y));s.closePath();
-   const g=new T.ExtrudeGeometry(s,{depth:length,steps:1,bevelEnabled:true,bevelSize:.0015,bevelThickness:.0015,bevelSegments:1});g.translate(0,0,-length/2);return g;
+   const g=new T.ExtrudeGeometry(s,{depth:length,steps:1,bevelEnabled:true,bevelSize:precisionMetal?.003:.0015,bevelThickness:precisionMetal?.003:.0015,bevelSegments:precisionMetal?3:1});g.translate(0,0,-length/2);return g;
   });
  }
  function box(size,mat,position,rotation=[0,0,0]){
   put(geometry('box',()=>new T.BoxGeometry(1,1,1)),mat,position,rotation,size);
  }
  function cylinder(radius,height,mat,position,rotation=[0,0,0],segments=12){
-  put(geometry(`cylinder:${segments}`,()=>new T.CylinderGeometry(1,1,1,segments)),mat,position,rotation,[radius,height,radius]);
+  put(geometry(`cylinder:${segments}`,()=>precisionMetal?new T.LatheGeometry([[0,-.5],[.86,-.5],[1,-.37],[1,.37],[.86,.5],[0,.5]].map(p=>new T.Vector2(...p)),Math.max(segments,12)):new T.CylinderGeometry(1,1,1,segments)),mat,position,rotation,[radius,height,radius]);
  }
  function bar(a,b,radius,mat){
   const start=new T.Vector3(...a),end=new T.Vector3(...b),direction=end.clone().sub(start);
@@ -85,10 +85,10 @@ export function createShaftWallMaterial(concrete,side,levels){
    }
    float contactAA=max(max(fwidth(contactWall.x),fwidth(contactWall.y))*.65,.001);
    float plateDistance=fittingDistance(vec2(contactWall.x-3.7,anchorDy),vec2(.23,.16));
-   float plateContact=.42*fittingFalloff(plateDistance,.035,contactAA)+.10*fittingFalloff(plateDistance,.12,contactAA);
+   float plateContact=.34*fittingFalloff(plateDistance,.022,contactAA)+.18*fittingFalloff(plateDistance,.095,contactAA);
    // The open arm sits off the wall: a softer, slightly lower shadow, not a black outline.
-   float armDistance=fittingDistance(vec2(contactWall.x-3.73,anchorDy+.085),vec2(.145,.075));
-   float armShade=.15*fittingFalloff(armDistance,.18,contactAA);
+   float armDistance=fittingDistance(vec2(contactWall.x-3.74,anchorDy+.13),vec2(.18,.075));
+   float armShade=.24*fittingFalloff(armDistance,.25,contactAA);
    float railShade=.055*exp(-pow((contactWall.x-3.74)/.29,2.0));
    float serviceCenter=${side<0?'.28':'1.0'};
    float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,anchorDy),vec2(${side<0?'.31,.05':'.24,.06'}));
@@ -100,12 +100,12 @@ export function createShaftWallMaterial(concrete,side,levels){
    reflectedLight.directDiffuse*=1.0-wallOcclusion*.30;
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v22-${side}-${anchors.length}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v23-${side}-${anchors.length}`;
  return mat;
 }
 
 export function addShaftHardware(shaft,landingDoors,levels,m){
- const h=hardwareBatch(shaft),doors=hardwareBatch(landingDoors);
+ const h=hardwareBatch(shaft,true),doors=hardwareBatch(landingDoors,true);
  const anchorPlate=h.plate(.46,.32,.014,[[0,.105,.022],[0,-.105,.022]]);
  const arm=h.channel(.65,.28,.13,.012),clip=h.plate(.14,.07,.012);
  const servicePlate=h.plate(.62,.10,.012),trayPlate=h.plate(.48,.12,.012);

@@ -59,3 +59,8 @@ body[data-stage="2"] .cabin-controls{bottom:135px;right:4%}
 /* V22: neutral readability shading lets the approved concrete and silver show. */
 body:is([data-stage="1"],[data-stage="2"]) .scene-vignette{background:linear-gradient(90deg,rgba(12,16,19,.52),rgba(12,16,19,.08) 30%,transparent 62%),linear-gradient(0deg,rgba(12,16,19,.62),transparent 22%),linear-gradient(180deg,rgba(12,16,19,.24),transparent 18%)}
 @media(max-width:700px){body:is([data-stage="1"],[data-stage="2"]) .scene-vignette{background:linear-gradient(180deg,rgba(12,16,19,.72),transparent 40%),linear-gradient(0deg,rgba(12,16,19,.76),transparent 29%)}}
+
+/* The approved shaft reference has neutral bounce, not a dark left-hand wash. */
+body[data-stage="1"] .scene-vignette{background:linear-gradient(90deg,rgba(12,16,19,.13),transparent 42%),linear-gradient(0deg,rgba(12,16,19,.48),transparent 20%),linear-gradient(180deg,rgba(12,16,19,.18),transparent 16%)}
+body[data-stage="1"] .scene-copy{text-shadow:0 2px 16px rgba(0,0,0,.48)}
+@media(max-width:700px){body[data-stage="1"] .scene-vignette{background:linear-gradient(180deg,rgba(12,16,19,.60),transparent 39%),linear-gradient(0deg,rgba(12,16,19,.57),transparent 25%)}}
