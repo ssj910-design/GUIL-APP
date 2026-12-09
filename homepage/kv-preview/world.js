@@ -1,7 +1,7 @@
 import * as T from './vendor/three.module.min.js';
-import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261209-v26';
-import {createReferenceFitting,FITTING_SAMPLE} from './reference-fitting.js?v=20261209-v26';
-import {createShaftMetalFinish} from './shaft-metal.js?v=20261209-v26';
+import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261209-v27c';
+import {createReferenceFitting,FITTING_SAMPLE} from './reference-fitting.js?v=20261209-v27c';
+import {createShaftMetalFinish} from './shaft-metal.js?v=20261209-v27c';
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
 const phase=(u,a,b)=>smooth((u-a)/(b-a));
@@ -10,14 +10,14 @@ const CX=2.16,CZ=3.7,PHOTO_W=72,PHOTO_H=72/(1672/941),CABIN_HEIGHT_SCALE=.72;
 const exteriorEye=8.8,exteriorDistance=PHOTO_H/(2*Math.tan(T.MathUtils.degToRad(17)));
 export async function createWorld(host,onAction,options={}){
  const useReferenceFitting=options.referenceFitting!==false;
- const fittingLayout=useReferenceFitting?{...FITTING_SAMPLE,railInset:options.compactSupport===false?0:FITTING_SAMPLE.railInset}:null;
+ const fittingLayout=useReferenceFitting?{...FITTING_SAMPLE,railInset:options.compactSupport===false?0:FITTING_SAMPLE.railInset,unified:options.unifiedFittings!==false}:null;
  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.outputColorSpace=T.SRGBColorSpace;
  renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.setClearColor(0x000000,0);host.appendChild(renderer.domElement);
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.025,240);
- camera.layers.enable(1); // Same optics; specimen has its own local shadow casters.
+ camera.layers.enable(1);camera.layers.enable(2); // Same optics; render the two shared fitting groups.
  // Keep the entire interior in the building's oblique coordinate frame. The camera
  // joins this frame during entry; the shaft itself never spins inside the facade.
  const buildingAngle=-31*Math.PI/180,pivot=new T.Vector3(CX,0,CZ),buildingScale=new T.Vector3(.76,1,.76);
@@ -221,7 +221,8 @@ export async function createWorld(host,onAction,options={}){
  for(const y of floorLevels.slice(2,-1))box(floorReturns,(openingBounds.left+openingBounds.right)/2,y-.08,(openingBounds.front+openingBounds.back)/2,openingBounds.right-openingBounds.left,.16,openingBounds.front-openingBounds.back,slab);
  // A full-scale enclosed shaft: floor divisions, real rail profiles, brackets and service runs.
  const shaft=new T.Group();shaft.position.x=CX;interiorWorld.add(shaft);
- for(const side of[-1,1])box(shaft,side*3.2,18.3,3.7,.28,37,8.5,createShaftWallMaterial(concrete,side,floorLevels,fittingLayout));
+ const fittingSample=useReferenceFitting?createReferenceFitting(renderer,shaft,{steelColor:stainlessColor,steelRough:stainlessRoughness,zincColor:roofColor},fittingLayout,floorLevels):null;
+ for(const side of[-1,1])box(shaft,side*3.2,18.3,3.7,.28,37,8.5,createShaftWallMaterial(concrete,side,floorLevels,fittingLayout,fittingSample?.shadowTexture));
  const backWall=box(shaft,0,18.3,-.55,6.6,37,.3,concrete);const landingDoors=new T.Group();shaft.add(landingDoors);
  box(shaft,0,-.3,3.7,6.5,.3,8.6,concrete);
  for(let floor=0;floor<floorLevels.length-1;floor++){
@@ -246,14 +247,13 @@ export async function createWorld(host,onAction,options={}){
   for(const dy of [0,dh])box(frontClosure,0,y+.12+dy,7.785,5.60,.06,.065,shaftMetal.zinc);
   for(const x of [-1.82,1.82])box(frontClosure,x,y+.12+dh/2,7.795,.035,dh-.08,.035,shaftMetal.zinc);
  }
- for(const sign of[-1,1]){
+ if(!fittingLayout?.unified)for(const sign of[-1,1]){
   const spans=useReferenceFitting&&sign===1?[[0,FITTING_SAMPLE.railLow],[FITTING_SAMPLE.railHigh,37]]:[[0,37]];
   const inset=sign===fittingLayout?.side?fittingLayout.railInset:0;
   for(const [low,high]of spans){railBar(sign*(2.43+inset),3.7,.065,.3,false,low,high);railBar(sign*(2.30+inset),3.7,.24,.1,true,low,high);}
  }
  addShaftHardware(shaft,landingDoors,floorLevels,{...fittings,zinc:shaftMetal.zinc,bolt:shaftMetal.bolt,washer:shaftMetal.zinc},fittingLayout);
  addShaftLights(shaft,{zinc:shaftMetal.zinc});
- const fittingSample=useReferenceFitting?createReferenceFitting(renderer,shaft,{steelColor:stainlessColor,steelRough:stainlessRoughness,zincColor:roofColor},fittingLayout):null;
  const dummy=new T.Object3D();
  const machinery=new T.Group();machinery.position.set(0,36.5,3.7);shaft.add(machinery);
  for(const x of [-2.5,2.5])box(machinery,x,0,0,.28,.35,5.4,charcoal);

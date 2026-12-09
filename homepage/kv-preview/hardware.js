@@ -83,14 +83,17 @@ function hardwareBatch(parent, precisionMetal=false) {
 // Fixed contact occlusion supplements the broad shaft shadow map without new
 // lights, shadow passes or translucent decals. Use the same floor heights as
 // the fittings, so the soft shadows remain attached during camera movement.
-export function createShaftWallMaterial(concrete,side,levels,sample=null){
+export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowTexture=null){
  const mat=concrete.clone(),finish=concrete.onBeforeCompile;
- const armRatio=1-(sample&&side===sample.side?sample.railInset||0:0)/.65;
- const anchors=levels.slice(0,-1).map((y,i)=>sample&&side===sample.side&&i===sample.index?sample.y:y+.35);
+ const matchingSide=sample&&(sample.unified||side===sample.side);
+ const armRatio=1-(matchingSide?sample.railInset||0:0)/.65;
+ const anchors=levels.slice(0,-1).map((y,i)=>matchingSide&&i===sample.index?sample.y:y+.35);
  mat.onBeforeCompile=shader=>{
   finish(shader);
   shader.uniforms.uAnchorHeights={value:anchors};
-  shader.fragmentShader=`uniform float uAnchorHeights[${anchors.length}];
+  if(shadowTexture)shader.uniforms.uFittingShadow={value:shadowTexture};
+  shader.fragmentShader=`${shadowTexture?'uniform sampler2D uFittingShadow;':''}
+   uniform float uAnchorHeights[${anchors.length}];
    float fittingDistance(vec2 p,vec2 halfSize){vec2 q=abs(p)-halfSize;return length(max(q,0.0))+min(max(q.x,q.y),0.0);}
    float fittingFalloff(float distance,float spread,float aa){return 1.0-smoothstep(-aa,spread+aa,distance);}
    `+shader.fragmentShader;
@@ -104,12 +107,16 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null){
     if(abs(dy)<abs(anchorDy))anchorDy=dy;
    }
    float contactAA=max(max(fwidth(contactWall.x),fwidth(contactWall.y))*.65,.001);
-   float referenceZone=${sample&&side===sample.side?`1.0-step(.65,abs(contactWall.y-${sample.y.toFixed(5)}))`:'0.0'};
+   float referenceZone=${sample?.unified?'1.0':matchingSide?`1.0-step(.65,abs(contactWall.y-${sample.y.toFixed(5)}))`:'0.0'};
    float plateDistance=fittingDistance(vec2(contactWall.x-mix(3.7,3.75,referenceZone),anchorDy),vec2(mix(.43,.47,referenceZone),.13));
    float plateContact=.34*fittingFalloff(plateDistance,.022,contactAA)+.18*fittingFalloff(plateDistance,.095,contactAA);
    // The open arm sits off the wall: a softer, slightly lower shadow, not a black outline.
    float armDistance=fittingDistance(vec2(contactWall.x-3.74,anchorDy+${(.13*armRatio).toFixed(5)}),vec2(.18,.075));
    float armShade=.24*fittingFalloff(armDistance,${(.25*armRatio).toFixed(5)},contactAA);
+   ${shadowTexture?`vec2 shadowUv=vec2((contactWall.x-3.75)*${side<0?'-1.0':'1.0'},anchorDy)/vec2(1.6,1.3)+.5;
+    float shadowBounds=step(0.,shadowUv.x)*step(shadowUv.x,1.)*step(0.,shadowUv.y)*step(shadowUv.y,1.);
+    float geometryShade=(texture2D(uFittingShadow,shadowUv+vec2(-.006,-.006)).a+texture2D(uFittingShadow,shadowUv+vec2(.006,-.006)).a+texture2D(uFittingShadow,shadowUv+vec2(-.006,.006)).a+texture2D(uFittingShadow,shadowUv+vec2(.006,.006)).a)*.25;
+    armShade=geometryShade*.30*shadowBounds;`:''}
    float railShade=.055*exp(-pow((contactWall.x-3.74)/${(.29*armRatio).toFixed(5)},2.0));
    float serviceCenter=${side<0?'.28':'1.0'};
    float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,anchorDy),vec2(${side<0?'.31,.05':'.24,.06'}));
@@ -121,7 +128,7 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null){
    reflectedLight.directDiffuse*=1.0-wallOcclusion*.30;
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v26-${side}-${anchors.length}-${sample?1:0}-${armRatio}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v27-${side}-${anchors.length}-${sample?1:0}-${sample?.unified?1:0}-${armRatio}-${shadowTexture?1:0}`;
  return mat;
 }
 
@@ -133,7 +140,7 @@ export function addShaftHardware(shaft,landingDoors,levels,m,sample=null){
  for(let f=0;f<levels.length-1;f++){
   const y=levels[f]+.35;
   for(const sign of [-1,1]){
-   if(sample&&sign===sample.side&&f===sample.index)continue;
+   if(sample?.unified||(sample&&sign===sample.side&&f===sample.index))continue;
    const inset=sample&&sign===sample.side?sample.railInset||0:0;
    // Anchored wall plate → open folded arm → thin rail clips; no solid blocks.
    h.put(anchorPlate,m.zinc,[sign*3.045,y,3.7],[0,Math.PI/2,0]);
