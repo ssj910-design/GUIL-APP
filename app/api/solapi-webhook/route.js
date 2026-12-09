@@ -9,6 +9,7 @@
 //   https://guil-app-pi.vercel.app/api/solapi-webhook?token=<SOLAPI_WEBHOOK_TOKEN>
 // 인증은 URL의 token 하나로 한다 — 솔라피 서명 방식에 의존하지 않아 단순하고, 토큰을
 // 모르면 아무나 상태를 조작할 수 없다.
+import { after } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 const db = () => supabaseAdmin;
@@ -28,12 +29,22 @@ export async function POST(request) {
   }
 
   const body = await request.json().catch(() => null);
-  // 단건/배열 둘 다 올 수 있다 (테스트 이벤트는 단건).
-  const reports = Array.isArray(body) ? body : [body].filter(Boolean);
-  if (!reports.length) return Response.json({ ok: true, updated: 0 });
+  // 배열 / { data: [...] } / 단건(테스트 이벤트) 세 모양으로 올 수 있다 — 콘솔에 찍힌 실제
+  // 요청 본문은 { data: [리포트 6건] } 이었다.
+  const reports = Array.isArray(body)
+    ? body
+    : Array.isArray(body?.data)
+      ? body.data
+      : [body].filter(Boolean);
+  // 솔라피 타임아웃은 5초인데, 리포트가 한 번에 여러 건 오면 건당 DB 왕복이 그 안에 안 끝난다.
+  // (실제로 6건짜리 호출이 "응답 시간 초과"로 실패했다.) 접수만 즉시 알리고 갱신은 응답 뒤에 한다.
+  if (reports.length) after(() => applyReports(reports));
+  return Response.json({ ok: true, accepted: reports.length });
+}
 
+// send_log 갱신 본체 — 응답을 보낸 뒤에 돈다.
+async function applyReports(reports) {
   const supabase = db();
-  let updated = 0;
 
   for (const r of reports) {
     const messageId = r?.messageId;
@@ -64,7 +75,6 @@ export async function POST(request) {
           : e
       );
       await supabase.from(table).update({ send_log: nextLog }).eq("id", row.id);
-      updated += 1;
       break;
     }
 
@@ -95,12 +105,9 @@ export async function POST(request) {
           : e
       );
       await supabase.from(table).update({ send_log: nextLog }).eq("id", row.id);
-      updated += 1;
       break;
     }
   }
-
-  return Response.json({ ok: true, updated });
 }
 
 // 솔라피가 등록 시 URL 유효성을 확인할 수 있어 GET도 열어둔다(상태만 응답, 데이터 없음).
