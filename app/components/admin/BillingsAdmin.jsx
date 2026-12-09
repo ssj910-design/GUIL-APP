@@ -1803,7 +1803,7 @@ export default function BillingsAdmin({ data, setData }) {
           <Plus size={15} /> 새 청구 등록
         </button>
       </div>
-      <AdminTable head={[
+      <AdminTable rawBody head={[
         "현장",
         <FilterHeader key="worker" label="작업자" active={filters.workers.length > 0}>
           <CheckboxFilterList options={workerOptions} selected={filters.workers} onChange={(v) => setFilters({ ...filters, workers: v })} />
@@ -1833,12 +1833,15 @@ export default function BillingsAdmin({ data, setData }) {
         {rows.map((b) => {
           const unitPartRows = unitPartRowsFor(b, data);
           const span = unitPartRows.length;
-          return unitPartRows.map((r, i) => (
+          // 한 건을 tbody로 묶는다 — 호기가 여러 개라 행이 나뉜 건도 CSS hover만으로 묶음 전체가
+          // 밝아진다. state로 강조하면 행 위를 지날 때마다 표 전체(수백 행, 행마다 현장·담당자
+          // 조회)가 다시 그려져 스크롤이 버벅였다.
+          return (
+            <tbody key={b.id} className="hover:bg-slate-50">
+            {unitPartRows.map((r, i) => (
             <tr
               key={`${b.id}-${i}`}
-              // 마우스오버 강조는 CSS로 한다 — state로 하면 행 위를 지날 때마다 표 전체(수백 행,
-              // 행마다 현장·담당자 조회)가 다시 그려져서 스크롤이 버벅였다.
-              className="border-b border-slate-50 cursor-pointer hover:bg-slate-50"
+              className="border-b border-slate-50 cursor-pointer"
               onClick={() => setDetailId(b.id)}
             >
               {i === 0 && (
@@ -1918,7 +1921,9 @@ export default function BillingsAdmin({ data, setData }) {
                 </>
               )}
             </tr>
-          ));
+            ))}
+            </tbody>
+          );
         })}
       </AdminTable>
 

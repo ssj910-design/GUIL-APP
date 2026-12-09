@@ -208,7 +208,9 @@ export function SentHistory({ log }) {
   );
 }
 
-export function AdminTable({ head, children, minWidth = "48rem" }) {
+// rawBody: 호출부가 <tbody>를 직접 넣는다 — 한 건이 여러 행으로 나뉠 때 그 묶음을 tbody로
+// 감싸면 CSS만으로 묶음 전체에 마우스오버 강조를 줄 수 있다(표 전체 재렌더 없이).
+export function AdminTable({ head, children, minWidth = "48rem", rawBody = false }) {
   return (
     <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
       <table className="w-full text-sm" style={{ minWidth }}>
@@ -219,7 +221,7 @@ export function AdminTable({ head, children, minWidth = "48rem" }) {
             ))}
           </tr>
         </thead>
-        <tbody>{children}</tbody>
+        {rawBody ? children : <tbody>{children}</tbody>}
       </table>
     </div>
   );
