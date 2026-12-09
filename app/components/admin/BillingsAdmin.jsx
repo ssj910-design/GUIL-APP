@@ -1523,7 +1523,6 @@ export default function BillingsAdmin({ data, setData }) {
   // 호기별로 행이 나뉜(다호기) 청구는 어느 행에 마우스를 올려도 그 청구의 행 전체가 같이
   // 밝아지게 해서 "이건 한 청구다"가 보이게 한다 — 안 그러면 행마다 따로 반응해 서로 다른
   // 건처럼 보인다.
-  const [hoveredBillingId, setHoveredBillingId] = useState(null);
   // id만 들고 있다가 매 렌더 billings에서 다시 찾는다 — 예전엔 클릭 시점의 행 객체를
   // 그대로 들고 있어서, 상세모달을 안 닫고 청구서 모달만 열고닫으며 값을 바꾸면(자동재발송
   // 체크 등) 그 변경이 data.billings엔 반영돼도 이 상세모달엔 안 보였다(닫았다 다시 열어야
@@ -1837,10 +1836,10 @@ export default function BillingsAdmin({ data, setData }) {
           return unitPartRows.map((r, i) => (
             <tr
               key={`${b.id}-${i}`}
-              className={`border-b border-slate-50 cursor-pointer ${hoveredBillingId === b.id ? "bg-slate-50" : ""}`}
+              // 마우스오버 강조는 CSS로 한다 — state로 하면 행 위를 지날 때마다 표 전체(수백 행,
+              // 행마다 현장·담당자 조회)가 다시 그려져서 스크롤이 버벅였다.
+              className="border-b border-slate-50 cursor-pointer hover:bg-slate-50"
               onClick={() => setDetailId(b.id)}
-              onMouseEnter={() => setHoveredBillingId(b.id)}
-              onMouseLeave={() => setHoveredBillingId((id) => (id === b.id ? null : id))}
             >
               {i === 0 && (
                 <>
