@@ -85,6 +85,7 @@ function hardwareBatch(parent, precisionMetal=false) {
 // the fittings, so the soft shadows remain attached during camera movement.
 export function createShaftWallMaterial(concrete,side,levels,sample=null){
  const mat=concrete.clone(),finish=concrete.onBeforeCompile;
+ const armRatio=1-(sample&&side===sample.side?sample.railInset||0:0)/.65;
  const anchors=levels.slice(0,-1).map((y,i)=>sample&&side===sample.side&&i===sample.index?sample.y:y+.35);
  mat.onBeforeCompile=shader=>{
   finish(shader);
@@ -107,9 +108,9 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null){
    float plateDistance=fittingDistance(vec2(contactWall.x-mix(3.7,3.75,referenceZone),anchorDy),vec2(mix(.43,.47,referenceZone),.13));
    float plateContact=.34*fittingFalloff(plateDistance,.022,contactAA)+.18*fittingFalloff(plateDistance,.095,contactAA);
    // The open arm sits off the wall: a softer, slightly lower shadow, not a black outline.
-   float armDistance=fittingDistance(vec2(contactWall.x-3.74,anchorDy+.13),vec2(.18,.075));
-   float armShade=.24*fittingFalloff(armDistance,.25,contactAA);
-   float railShade=.055*exp(-pow((contactWall.x-3.74)/.29,2.0));
+   float armDistance=fittingDistance(vec2(contactWall.x-3.74,anchorDy+${(.13*armRatio).toFixed(5)}),vec2(.18,.075));
+   float armShade=.24*fittingFalloff(armDistance,${(.25*armRatio).toFixed(5)},contactAA);
+   float railShade=.055*exp(-pow((contactWall.x-3.74)/${(.29*armRatio).toFixed(5)},2.0));
    float serviceCenter=${side<0?'.28':'1.0'};
    float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,anchorDy),vec2(${side<0?'.31,.05':'.24,.06'}));
    float serviceShade=.25*fittingFalloff(serviceDistance,.055,contactAA);
@@ -120,28 +121,29 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null){
    reflectedLight.directDiffuse*=1.0-wallOcclusion*.30;
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v25-${side}-${anchors.length}-${sample?1:0}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v26-${side}-${anchors.length}-${sample?1:0}-${armRatio}`;
  return mat;
 }
 
 export function addShaftHardware(shaft,landingDoors,levels,m,sample=null){
  const h=hardwareBatch(shaft,true),doors=hardwareBatch(landingDoors,true);
  const anchorPlate=h.plate(.86,.26,.020,[[-.33,0,.023],[.33,0,.023]]);
- const arm=h.channel(.65,.30,.15,.014),clip=h.plate(.18,.10,.018);
+ const arm=h.channel(.65,.30,.15,.014),compactArm=sample?.railInset?h.channel(.65-sample.railInset,.30,.15,.014):arm,clip=h.plate(.18,.10,.018);
  const servicePlate=h.plate(.62,.10,.012),trayPlate=h.plate(.48,.12,.012);
  for(let f=0;f<levels.length-1;f++){
   const y=levels[f]+.35;
   for(const sign of [-1,1]){
    if(sample&&sign===sample.side&&f===sample.index)continue;
+   const inset=sample&&sign===sample.side?sample.railInset||0:0;
    // Anchored wall plate → open folded arm → thin rail clips; no solid blocks.
    h.put(anchorPlate,m.zinc,[sign*3.045,y,3.7],[0,Math.PI/2,0]);
    for(const z of [3.37,4.03])h.bolt([sign*3.025,y,z],[-sign,0,0],m.bolt,m.washer,.034);
-   h.put(arm,m.zinc,[sign*2.70,y-.055,3.7],[0,Math.PI/2,0]);
-   h.box([.38,.012,.42],m.zinc,[sign*2.38,y+.016,3.7]);
+   h.put(inset?compactArm:arm,m.zinc,[sign*(2.70+inset/2),y-.055,3.7],[0,Math.PI/2,0]);
+   h.box([.38,.012,.42],m.zinc,[sign*(2.38+inset),y+.016,3.7]);
    for(const z of [3.48,3.92]){
-    h.put(clip,m.bolt,[sign*2.35,y+.036,z],[-Math.PI/2,0,0]);
-    h.box([.025,.032,.07],m.bolt,[sign*2.29,y+.047,z]);
-    h.bolt([sign*2.40,y+.049,z],[0,1,0],m.bolt,m.washer,.030);
+    h.put(clip,m.bolt,[sign*(2.35+inset),y+.036,z],[-Math.PI/2,0,0]);
+    h.box([.025,.032,.07],m.bolt,[sign*(2.29+inset),y+.047,z]);
+    h.bolt([sign*(2.40+inset),y+.049,z],[0,1,0],m.bolt,m.washer,.030);
    }
   }
   h.put(servicePlate,m.zinc,[-3.045,y,.28],[0,Math.PI/2,0]);

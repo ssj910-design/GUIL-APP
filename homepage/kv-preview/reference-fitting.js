@@ -1,11 +1,12 @@
 import * as T from './vendor/three.module.min.js';
 
-// One right-hand specimen only. The rail centreline and camera path are fixed.
+// One right-hand specimen. The matching right rail is inset towards the wall;
+// its continuous centreline and connected brackets share the same inset.
 // Placement is measured from the approved still; dimensions are visual, not shop drawings.
-export const FITTING_SAMPLE={side:1,index:10,y:27.65,z:3.75,railLow:26.55,railHigh:28.20};
+export const FITTING_SAMPLE={side:1,index:10,y:27.65,z:3.75,railLow:26.55,railHigh:28.20,railInset:.26};
 
-export function createReferenceFitting(renderer,shaft,{steelColor,steelRough,zincColor}){
- const {y,z,railLow,railHigh}=FITTING_SAMPLE,root=new T.Group();root.name='reference-fitting-single-set';shaft.add(root);
+export function createReferenceFitting(renderer,shaft,{steelColor,steelRough,zincColor},sample=FITTING_SAMPLE){
+ const {y,z,railLow,railHigh,railInset=0}=sample,root=new T.Group();root.name='reference-fitting-single-set';shaft.add(root);
  const resources=[];
  const room=new T.Scene();room.background=new T.Color(.11,.115,.12);
  const shell=new T.Mesh(new T.BoxGeometry(14,14,14),new T.MeshBasicMaterial({color:new T.Color(.12,.125,.13),side:T.BackSide}));room.add(shell);
@@ -64,23 +65,25 @@ export function createReferenceFitting(renderer,shaft,{steelColor,steelRough,zin
  // Two-anchor wall plate and a folded channel projecting towards the guide rail.
  mesh(plate(.94,.255,.020,[[-.34,0,.025],[.34,0,.025]]),zinc,[3.044,y,z],[0,Math.PI/2,0]);
  for(const dz of [-.34,.34])bolt([3.032,y,z+dz],[-1,0,0],.0355);
- // The horizontal shelf has a real return on both edges and two rear webs.
- const shelfShape=roundedShape(.61,.61,.014),opening=roundedShape(.40,.37,.022);shelfShape.holes.push(new T.Path(opening.getPoints(12).reverse()));
- const shelf=new T.ExtrudeGeometry(shelfShape,{depth:.016,bevelEnabled:true,bevelSize:.003,bevelThickness:.003,bevelSegments:3});shelf.translate(0,0,-.008);mesh(shelf,zinc,[2.735,y-.065,z],[-Math.PI/2,0,0]);
- for(const dz of [-.294,.294])block(.61,.115,.018,zinc,[2.735,y-.112,z+dz]);
+ // Shorten the clear stand-off, not the whole model. Thickness, anchors and bolt
+ // diameters stay unchanged, and the rear edge stays against the wall plate.
+ const armLength=.61-railInset,armCenter=2.735+railInset/2;
+ const shelfShape=roundedShape(armLength,.61,.014),opening=roundedShape(.40-railInset,.37,.022);shelfShape.holes.push(new T.Path(opening.getPoints(12).reverse()));
+ const shelf=new T.ExtrudeGeometry(shelfShape,{depth:.016,bevelEnabled:true,bevelSize:.003,bevelThickness:.003,bevelSegments:3});shelf.translate(0,0,-.008);mesh(shelf,zinc,[armCenter,y-.065,z],[-Math.PI/2,0,0]);
+ for(const dz of [-.294,.294])block(armLength,.115,.018,zinc,[armCenter,y-.112,z+dz]);
  for(const dz of [-.255,.255]){
-  const s=new T.Shape();s.moveTo(0,0);s.lineTo(-.51,0);s.lineTo(0,-.15);s.closePath();const g=new T.ExtrudeGeometry(s,{depth:.012,bevelEnabled:true,bevelSize:.002,bevelThickness:.002,bevelSegments:2});mesh(g,zinc,[3.025,y-.079,z+dz]);
+  const s=new T.Shape();s.moveTo(0,0);s.lineTo(-(.51-railInset),0);s.lineTo(0,-.15);s.closePath();const g=new T.ExtrudeGeometry(s,{depth:.012,bevelEnabled:true,bevelSize:.002,bevelThickness:.002,bevelSegments:2});mesh(g,zinc,[3.025,y-.079,z+dz]);
  }
  // Broad saddle with two bent toes. Its hollow centre stays visible under the rail.
- block(.105,.65,.027,zinc,[2.40,y-.032,z],[-Math.PI/2,0,0]);
+ block(.105,.65,.027,zinc,[2.40+railInset,y-.032,z],[-Math.PI/2,0,0]);
  for(const dz of [-.23,.23]){
-  block(.18,.145,.025,boltMetal,[2.43,y-.004,z+dz],[-Math.PI/2,0,0]);
-  block(.043,.045,.145,zinc,[2.355,y-.015,z+dz]);
-  bolt([2.45,y+.011,z+dz],[0,1,0],.034);
+  block(.18,.145,.025,boltMetal,[2.43+railInset,y-.004,z+dz],[-Math.PI/2,0,0]);
+  block(.043,.045,.145,zinc,[2.355+railInset,y-.015,z+dz]);
+  bolt([2.45+railInset,y+.011,z+dz],[0,1,0],.034);
  }
  // A T guide rail, with continuous centreline and a restrained machined edge.
  function rail(w,d,x,m){const shape=roundedShape(w,d,.005);const g=new T.ExtrudeGeometry(shape,{depth:railHigh-railLow,bevelEnabled:false,curveSegments:6,steps:1});g.rotateX(Math.PI/2);mesh(g,m,[x,railHigh,3.7]);}
- rail(.065,.30,2.43,zinc);rail(.24,.10,2.30,machined);
+ rail(.065,.30,2.43+railInset,zinc);rail(.24,.10,2.30+railInset,machined);
  // Tight, local shadow coverage resolves the shelf, anchors and washer seats.
  const lamps=[];
  // Three low-energy samples approximate a broad maintenance luminaire. Static
