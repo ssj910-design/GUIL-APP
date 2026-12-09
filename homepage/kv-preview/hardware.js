@@ -83,9 +83,9 @@ function hardwareBatch(parent, precisionMetal=false) {
 // Fixed contact occlusion supplements the broad shaft shadow map without new
 // lights, shadow passes or translucent decals. Use the same floor heights as
 // the fittings, so the soft shadows remain attached during camera movement.
-export function createShaftWallMaterial(concrete,side,levels){
+export function createShaftWallMaterial(concrete,side,levels,sample=null){
  const mat=concrete.clone(),finish=concrete.onBeforeCompile;
- const anchors=levels.slice(0,-1).map(y=>y+.35);
+ const anchors=levels.slice(0,-1).map((y,i)=>sample&&side===sample.side&&i===sample.index?sample.y:y+.35);
  mat.onBeforeCompile=shader=>{
   finish(shader);
   shader.uniforms.uAnchorHeights={value:anchors};
@@ -103,7 +103,8 @@ export function createShaftWallMaterial(concrete,side,levels){
     if(abs(dy)<abs(anchorDy))anchorDy=dy;
    }
    float contactAA=max(max(fwidth(contactWall.x),fwidth(contactWall.y))*.65,.001);
-   float plateDistance=fittingDistance(vec2(contactWall.x-3.7,anchorDy),vec2(.43,.13));
+   float referenceZone=${sample&&side===sample.side?`1.0-step(.65,abs(contactWall.y-${sample.y.toFixed(5)}))`:'0.0'};
+   float plateDistance=fittingDistance(vec2(contactWall.x-mix(3.7,3.75,referenceZone),anchorDy),vec2(mix(.43,.47,referenceZone),.13));
    float plateContact=.34*fittingFalloff(plateDistance,.022,contactAA)+.18*fittingFalloff(plateDistance,.095,contactAA);
    // The open arm sits off the wall: a softer, slightly lower shadow, not a black outline.
    float armDistance=fittingDistance(vec2(contactWall.x-3.74,anchorDy+.13),vec2(.18,.075));
@@ -119,11 +120,11 @@ export function createShaftWallMaterial(concrete,side,levels){
    reflectedLight.directDiffuse*=1.0-wallOcclusion*.30;
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v24-${side}-${anchors.length}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v25-${side}-${anchors.length}-${sample?1:0}`;
  return mat;
 }
 
-export function addShaftHardware(shaft,landingDoors,levels,m){
+export function addShaftHardware(shaft,landingDoors,levels,m,sample=null){
  const h=hardwareBatch(shaft,true),doors=hardwareBatch(landingDoors,true);
  const anchorPlate=h.plate(.86,.26,.020,[[-.33,0,.023],[.33,0,.023]]);
  const arm=h.channel(.65,.30,.15,.014),clip=h.plate(.18,.10,.018);
@@ -131,6 +132,7 @@ export function addShaftHardware(shaft,landingDoors,levels,m){
  for(let f=0;f<levels.length-1;f++){
   const y=levels[f]+.35;
   for(const sign of [-1,1]){
+   if(sample&&sign===sample.side&&f===sample.index)continue;
    // Anchored wall plate → open folded arm → thin rail clips; no solid blocks.
    h.put(anchorPlate,m.zinc,[sign*3.045,y,3.7],[0,Math.PI/2,0]);
    for(const z of [3.37,4.03])h.bolt([sign*3.025,y,z],[-sign,0,0],m.bolt,m.washer,.034);
