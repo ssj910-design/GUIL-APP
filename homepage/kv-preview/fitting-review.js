@@ -1,11 +1,11 @@
-import {createWorld} from './world.js?v=20261210-v29a';
+import {createWorld} from './world.js?v=20261210-v30a';
 const host=document.querySelector('#model'),loader=document.querySelector('#loader'),buttons=[document.querySelector('#after'),document.querySelector('#before')];
 let world=null,busy=false,closed=false;
 async function show(next){
  if(busy)return;busy=true;buttons.forEach(b=>b.disabled=true);loader.hidden=false;loader.textContent='비교 화면을 준비하고 있습니다.';
  try{
   world?.dispose();world=null;host.replaceChildren();
-  const result=await createWorld(host,()=>{},{refinedLighting:false,unifiedFittings:next});
+  const result=await createWorld(host,()=>{},{separateServices:false,refinedLighting:false,unifiedFittings:next});
   if(closed){result.dispose();return;}world=result;
   // This is the exact KV camera at 02, displayed through a crop; no alternate lens.
   world.resize(1672,941);world.update(1.34,0,0,true);

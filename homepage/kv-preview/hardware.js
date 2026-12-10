@@ -12,6 +12,17 @@ const shaftLightLayout=[
  {y:5.10,z:.95,length:1.04,radius:.048}
 ];
 
+// A separate service lane beside the luminaires. Keep pipes, saddles, mounting
+// plates and their wall contact shading together instead of moving wires alone.
+const serviceRiserLayout={centerZ:1.26,runsZ:[1.14,1.26,1.38],plateWidth:.44,anchorOffset:.18};
+const previousServiceRiserLayout={centerZ:.28,runsZ:[.16,.28,.40],plateWidth:.62,anchorOffset:.25};
+
+function serviceMountHeight(y,separate){
+ if(!separate)return y;
+ const lamp=shaftLightLayout.find(l=>Math.abs(y-l.y)<l.length/2+.18);
+ return lamp?lamp.y+lamp.length/2+.28:y;
+}
+
 // Small, repeated fittings share geometry and draw calls. Dimensions are visual
 // references for this KV, not a manufacturer-specific installation drawing.
 function hardwareBatch(parent, precisionMetal=false) {
@@ -91,19 +102,23 @@ function hardwareBatch(parent, precisionMetal=false) {
 // Fixed contact occlusion supplements the broad shaft shadow map without new
 // lights, shadow passes or translucent decals. Use the same floor heights as
 // the fittings, so the soft shadows remain attached during camera movement.
-export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowTexture=null,refinedLighting=true){
+export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowTexture=null,refinedLighting=true,separateServices=true){
  const mat=concrete.clone(),finish=concrete.onBeforeCompile,refined=!!concrete.userData.refinedWall;
  const lighting=refined&&refinedLighting;
  const lamps=lighting?shaftLightLayout:previousShaftLights;
+ const service=separateServices?serviceRiserLayout:previousServiceRiserLayout;
  const matchingSide=sample&&(sample.unified||side===sample.side);
  const armRatio=1-(matchingSide?sample.railInset||0:0)/.65;
  const anchors=levels.slice(0,-1).map((y,i)=>matchingSide&&i===sample.index?sample.y:y+.35);
+ const serviceAnchors=levels.slice(0,-1).map(y=>serviceMountHeight(y+.35,separateServices));
  mat.onBeforeCompile=shader=>{
   finish(shader);
   shader.uniforms.uAnchorHeights={value:anchors};
+  shader.uniforms.uServiceHeights={value:serviceAnchors};
   if(shadowTexture)shader.uniforms.uFittingShadow={value:shadowTexture};
   shader.fragmentShader=`${shadowTexture?'uniform sampler2D uFittingShadow;':''}
    uniform float uAnchorHeights[${anchors.length}];
+   uniform float uServiceHeights[${serviceAnchors.length}];
    float fittingDistance(vec2 p,vec2 halfSize){vec2 q=abs(p)-halfSize;return length(max(q,0.0))+min(max(q.x,q.y),0.0);}
    float fittingFalloff(float distance,float spread,float aa){return 1.0-smoothstep(-aa,spread+aa,distance);}
    `+shader.fragmentShader;
@@ -129,8 +144,14 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowT
     armShade=geometryShade*${lighting?'.39':'.30'}*shadowBounds;`:''}
    float railShade=${lighting?'.44*exp(-pow((contactWall.x-4.48)/.46,2.0))+.17*exp(-pow((contactWall.x-3.98)/.28,2.0))+.06*exp(-pow((contactWall.x-3.74)/.12,2.0))':refined?'.30*exp(-pow((contactWall.x-4.03)/.31,2.0))+.05*exp(-pow((contactWall.x-3.74)/.12,2.0))':`.055*exp(-pow((contactWall.x-3.74)/${(.29*armRatio).toFixed(5)},2.0))`};
    float cornerShade=${lighting?'.19*(exp(-max(contactWall.x+.40,0.)/.44)+exp(-max(7.88-contactWall.x,0.)/.44))':refined?'.15*(exp(-max(contactWall.x+.40,0.)/.38)+exp(-max(7.88-contactWall.x,0.)/.38))':'0.0'};
-   float serviceCenter=${side<0?'.28':'1.0'};
-   float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,anchorDy),vec2(${side<0?'.31,.05':'.24,.06'}));
+   float serviceDy=anchorDy;
+   ${side<0&&separateServices?`serviceDy=100.;
+    for(int i=0;i<${serviceAnchors.length};i++){
+     float dy=contactWall.y-uServiceHeights[i];
+     if(abs(dy)<abs(serviceDy))serviceDy=dy;
+    }`:''}
+   float serviceCenter=${side<0?service.centerZ.toFixed(3):'1.0'};
+   float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,serviceDy),vec2(${side<0?`${(service.plateWidth/2).toFixed(3)},.05`:'.24,.06'}));
    float serviceShade=.25*fittingFalloff(serviceDistance,.055,contactAA);
    float inward=step(.5,vFormNormal.x*${(-side).toFixed(1)});
    float wallOcclusion=clamp(max(plateContact,serviceShade)+armShade+railShade+cornerShade,0.0,.72)*inward;
@@ -146,15 +167,16 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowT
     reflectedLight.directDiffuse*=${lighting?'.82+.90*wallPool':'.88+.20*wallPool'};`:''}
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v29-${lighting?1:0}-${refined?1:0}-${side}-${anchors.length}-${sample?1:0}-${sample?.unified?1:0}-${armRatio}-${shadowTexture?1:0}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v30-${separateServices?1:0}-${lighting?1:0}-${refined?1:0}-${side}-${anchors.length}-${sample?1:0}-${sample?.unified?1:0}-${armRatio}-${shadowTexture?1:0}`;
  return mat;
 }
 
-export function addShaftHardware(shaft,landingDoors,levels,m,sample=null){
+export function addShaftHardware(shaft,landingDoors,levels,m,sample=null,separateServices=true){
+ const service=separateServices?serviceRiserLayout:previousServiceRiserLayout;
  const h=hardwareBatch(shaft,true),doors=hardwareBatch(landingDoors,true);
  const anchorPlate=h.plate(.86,.26,.020,[[-.33,0,.023],[.33,0,.023]]);
  const arm=h.channel(.65,.30,.15,.014),compactArm=sample?.railInset?h.channel(.65-sample.railInset,.30,.15,.014):arm,clip=h.plate(.18,.10,.018);
- const servicePlate=h.plate(.62,.10,.012),trayPlate=h.plate(.48,.12,.012);
+ const servicePlate=h.plate(service.plateWidth,.10,.012),trayPlate=h.plate(.48,.12,.012);
  for(let f=0;f<levels.length-1;f++){
   const y=levels[f]+.35;
   for(const sign of [-1,1]){
@@ -171,11 +193,12 @@ export function addShaftHardware(shaft,landingDoors,levels,m,sample=null){
     h.bolt([sign*(2.40+inset),y+.049,z],[0,1,0],m.bolt,m.washer,.030);
    }
   }
-  h.put(servicePlate,m.zinc,[-3.045,y,.28],[0,Math.PI/2,0]);
-  for(const z of [.03,.53])h.bolt([-3.03,y,z],[1,0,0],m.bolt,m.washer,.018);
-  for(const z of [.16,.28,.40]){
-   h.box([.036,.016,.065],m.zinc,[-3.01,y,z]);
-   h.cylinder(.022,.032,m.zinc,[-2.99,y,z]);
+  const serviceY=serviceMountHeight(y,separateServices);
+  h.put(servicePlate,m.zinc,[-3.045,serviceY,service.centerZ],[0,Math.PI/2,0]);
+  for(const z of [service.centerZ-service.anchorOffset,service.centerZ+service.anchorOffset])h.bolt([-3.03,serviceY,z],[1,0,0],m.bolt,m.washer,.018);
+  for(const z of service.runsZ){
+   h.box([.036,.016,.065],m.zinc,[-3.01,serviceY,z]);
+   h.cylinder(.022,.032,m.zinc,[-2.99,serviceY,z]);
   }
   h.put(trayPlate,m.zinc,[3.045,y,1],[0,Math.PI/2,0]);
   for(const z of [.83,1.17])h.bolt([3.03,y,z],[-1,0,0],m.bolt,m.washer,.018);
@@ -184,7 +207,7 @@ export function addShaftHardware(shaft,landingDoors,levels,m,sample=null){
   for(const x of [-.87,0,.87])doors.put(doors.channel(height-.16,.075,.045,.009),m.zinc,[x,levels[f]+.12+height/2,-.232],[Math.PI/2,0,0]);
  }
  // Service risers lie against the wall, held by the small saddles above.
- for(const z of [.16,.28,.40])h.cylinder(.015,36.8,m.cable,[-2.99,18.4,z]);
+ for(const z of service.runsZ)h.cylinder(.015,36.8,m.cable,[-2.99,18.4,z]);
  // Open ladder tray: thin folded edges, rungs, then three retained cable runs.
  for(const z of [.78,1.22]){
   h.box([.13,36.8,.012],m.zinc,[2.975,18.4,z]);

@@ -1,8 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261210-v29a';
-import {createReferenceFitting,FITTING_SAMPLE} from './reference-fitting.js?v=20261210-v29a';
-import {createConcreteFinish} from './concrete-finish.js?v=20261210-v29a';
-import {createShaftMetalFinish} from './shaft-metal.js?v=20261210-v29a';
+import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261210-v30a';
+import {createReferenceFitting,FITTING_SAMPLE} from './reference-fitting.js?v=20261210-v30a';
+import {createConcreteFinish} from './concrete-finish.js?v=20261210-v30a';
+import {createShaftMetalFinish} from './shaft-metal.js?v=20261210-v30a';
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
 const phase=(u,a,b)=>smooth((u-a)/(b-a));
@@ -10,6 +10,7 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const CX=2.16,CZ=3.7,PHOTO_W=72,PHOTO_H=72/(1672/941),CABIN_HEIGHT_SCALE=.72;
 const exteriorEye=8.8,exteriorDistance=PHOTO_H/(2*Math.tan(T.MathUtils.degToRad(17)));
 export async function createWorld(host,onAction,options={}){
+ const separateServices=options.separateServices!==false;
  const refinedLighting=options.refinedLighting!==false;
  const refinedWalls=options.refinedWalls!==false;
  const useReferenceFitting=options.referenceFitting!==false;
@@ -238,7 +239,7 @@ export async function createWorld(host,onAction,options={}){
  // A full-scale enclosed shaft: floor divisions, real rail profiles, brackets and service runs.
  const shaft=new T.Group();shaft.position.x=CX;interiorWorld.add(shaft);
  const fittingSample=useReferenceFitting?createReferenceFitting(renderer,shaft,{steelColor:stainlessColor,steelRough:stainlessRoughness,zincColor:roofColor},fittingLayout,floorLevels):null;
- for(const side of[-1,1])box(shaft,side*3.2,18.3,3.7,.28,37,8.5,createShaftWallMaterial(concrete,side,floorLevels,fittingLayout,fittingSample?.shadowTexture,refinedLighting));
+ for(const side of[-1,1])box(shaft,side*3.2,18.3,3.7,.28,37,8.5,createShaftWallMaterial(concrete,side,floorLevels,fittingLayout,fittingSample?.shadowTexture,refinedLighting,separateServices));
  const backWall=box(shaft,0,18.3,-.55,6.6,37,.3,concrete);const landingDoors=new T.Group();shaft.add(landingDoors);
  box(shaft,0,-.3,3.7,6.5,.3,8.6,concrete);
  for(let floor=0;floor<floorLevels.length-1;floor++){
@@ -282,7 +283,7 @@ export async function createWorld(host,onAction,options={}){
   const inset=sign===fittingLayout?.side?fittingLayout.railInset:0;
   for(const [low,high]of spans){railBar(sign*(2.43+inset),3.7,.065,.3,false,low,high);railBar(sign*(2.30+inset),3.7,.24,.1,true,low,high);}
  }
- addShaftHardware(shaft,landingDoors,floorLevels,{...fittings,zinc:shaftMetal.zinc,bolt:shaftMetal.bolt,washer:shaftMetal.zinc},fittingLayout);
+ addShaftHardware(shaft,landingDoors,floorLevels,{...fittings,zinc:shaftMetal.zinc,bolt:shaftMetal.bolt,washer:shaftMetal.zinc},fittingLayout,separateServices);
  addShaftLights(shaft,{zinc:shaftMetal.zinc},refinedLighting);
  const dummy=new T.Object3D();
  const machinery=new T.Group();machinery.position.set(0,36.5,3.7);shaft.add(machinery);
