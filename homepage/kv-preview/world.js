@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js';
-import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261209-v27c';
-import {createReferenceFitting,FITTING_SAMPLE} from './reference-fitting.js?v=20261209-v27c';
-import {createShaftMetalFinish} from './shaft-metal.js?v=20261209-v27c';
+import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261210-v28d';
+import {createReferenceFitting,FITTING_SAMPLE} from './reference-fitting.js?v=20261210-v28d';
+import {createConcreteFinish} from './concrete-finish.js?v=20261210-v28d';
+import {createShaftMetalFinish} from './shaft-metal.js?v=20261210-v28d';
 const clamp=(n,a=0,b=1)=>Math.min(b,Math.max(a,n));
 const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
 const phase=(u,a,b)=>smooth((u-a)/(b-a));
@@ -9,6 +10,7 @@ const mix=(a,b,t)=>a+(b-a)*t;
 const CX=2.16,CZ=3.7,PHOTO_W=72,PHOTO_H=72/(1672/941),CABIN_HEIGHT_SCALE=.72;
 const exteriorEye=8.8,exteriorDistance=PHOTO_H/(2*Math.tan(T.MathUtils.degToRad(17)));
 export async function createWorld(host,onAction,options={}){
+ const refinedWalls=options.refinedWalls!==false;
  const useReferenceFitting=options.referenceFitting!==false;
  const fittingLayout=useReferenceFitting?{...FITTING_SAMPLE,railInset:options.compactSupport===false?0:FITTING_SAMPLE.railInset,unified:options.unifiedFittings!==false}:null;
  const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
@@ -70,7 +72,7 @@ export async function createWorld(host,onAction,options={}){
  diffuseColor.rgb=mix(vec3(${base}),diffuseColor.rgb,${detail});`);};
   mat.customProgramCacheKey=()=>`finish-${base}-${detail}`;return mat;
  }
- const concrete=finishAlbedo(material(new T.Color(1.55,1.54,1.49),1,0,{map:concreteTexture,normalMap:concreteNormal,normalScale:new T.Vector2(.52,.52),roughnessMap:concreteRoughness,envMapIntensity:.22}),'.68,.665,.635','.65');concrete.userData.tileSize=1.4;
+ let concrete=finishAlbedo(material(new T.Color(1.55,1.54,1.49),1,0,{map:concreteTexture,normalMap:concreteNormal,normalScale:new T.Vector2(.52,.52),roughnessMap:concreteRoughness,envMapIntensity:.22}),'.68,.665,.635','.65');concrete.userData.tileSize=1.4;
  // Cast-concrete formwork follows metre-scaled wall UVs, independent of the
  // small PBR grain. Derivative filtering keeps thin joints stable at a distance.
  const concreteColorFinish=concrete.onBeforeCompile;
@@ -106,6 +108,7 @@ export async function createWorld(host,onAction,options={}){
    #include <color_fragment>`);
  };
  concrete.customProgramCacheKey=()=> 'cast-concrete-approved-v22';
+ if(refinedWalls){concrete.dispose();concrete=createConcreteFinish({color:concreteTexture,normal:concreteNormal,roughness:concreteRoughness});}
  const steel=new T.MeshPhysicalMaterial({color:0xf3f5f6,map:stainlessColor,roughness:.82,metalness:.96,normalMap:stainlessNormal,normalScale:new T.Vector2(.12,.12),roughnessMap:stainlessRoughness,anisotropy:.45,anisotropyRotation:Math.PI/2,envMapIntensity:.95});steel.userData.tileSize=.65;
  const shaftMetal=createShaftMetalFinish(renderer,stainlessColor,stainlessRoughness,roofColor);
  const railFace=shaftMetal.rail,railSide=shaftMetal.zinc;
@@ -196,9 +199,13 @@ export async function createWorld(host,onAction,options={}){
  }
  const rowLevel=row=>photoToFacade(878,mix(row.x,row.y,(878-830)/102)).y;
  const floorLevels=[.4,photoToFacade(878,847.35).y,photoToFacade(878,752.47).y,...paneRows.map(rowLevel).reverse()];
- const openingBounds={left:photoToFacade(827,400).x,right:photoToFacade(932,400).x,bottom:floorLevels[1],top:rowLevel(paneRows[0]),front:12,back:8.03};
+ const openingBounds={left:photoToFacade(827,400).x,right:photoToFacade(932,400).x,bottom:floorLevels[1],top:rowLevel(paneRows[0]),front:12,back:refinedWalls?7.91:8.03};
  const openingAt=z=>[[openingBounds.left,openingBounds.bottom,z],[openingBounds.right,openingBounds.bottom,z],[openingBounds.right,openingBounds.top,z],[openingBounds.left,openingBounds.top,z]].map(intoBuilding);
- const openingWorld=openingAt(openingBounds.front),innerOpening=openingAt(openingBounds.back);
+ const openingWorld=openingAt(openingBounds.front);
+ // Join the measured facade aperture to the actual inner faces of the shaft.
+ // The original rectangular reveal left a 0.70 m lateral gap at the left jamb.
+ const innerLeft=refinedWalls?CX-3.06:openingBounds.left,innerRight=refinedWalls?CX+3.06:openingBounds.right;
+ const innerOpening=[[innerLeft,openingBounds.bottom,openingBounds.back],[innerRight,openingBounds.bottom,openingBounds.back],[innerRight,openingBounds.top,openingBounds.back],[innerLeft,openingBounds.top,openingBounds.back]].map(intoBuilding);
  function updateOpening(){
   if(camera.position.z<=8.1)return;
   openingWorld.forEach((p,i)=>{const t=(8-camera.position.z)/(p.z-camera.position.z);const x=mix(camera.position.x,p.x,t),y=mix(camera.position.y,p.y,t);openingCorners.value[i].set(x/PHOTO_W+.5,(y-20)/PHOTO_H+.5);});
@@ -212,13 +219,21 @@ export async function createWorld(host,onAction,options={}){
   const j=(i+1)%4,points=[openingWorld[i],openingWorld[j],innerOpening[j],innerOpening[i]];
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points.flatMap(p=>p.toArray()),3));g.setIndex([0,1,2,0,2,3]);
   const span=points[0].distanceTo(points[1])/1.8,depth=points[0].distanceTo(points[3])/1.8;g.setAttribute('uv',new T.Float32BufferAttribute([0,0,span,0,span,depth,0,depth],2));
-  const near=i===1?.58:.76,far=.32;g.setAttribute('color',new T.Float32BufferAttribute([near,near,near,near,near,near,far,far,far,far,far,far],3));g.computeVertexNormals();recess.add(new T.Mesh(g,recessMaterial));
+  const near=refinedWalls?(i===1?.78:.9):(i===1?.58:.76),far=refinedWalls?.72:.32;g.setAttribute('color',new T.Float32BufferAttribute([near,near,near,near,near,near,far,far,far,far,far,far],3));g.computeVertexNormals();recess.add(new T.Mesh(g,recessMaterial));
  }
  // Short floor returns stop at the core, leaving the shaft itself clear.
  // Original photographic transoms supply the front edge instead of a second grid.
  const floorReturns=new T.Group();interiorWorld.add(floorReturns);
  const slab=concrete;
- for(const y of floorLevels.slice(2,-1))box(floorReturns,(openingBounds.left+openingBounds.right)/2,y-.08,(openingBounds.front+openingBounds.back)/2,openingBounds.right-openingBounds.left,.16,openingBounds.front-openingBounds.back,slab);
+ for(const y of floorLevels.slice(2,-1)){
+  if(!refinedWalls){box(floorReturns,(openingBounds.left+openingBounds.right)/2,y-.08,(openingBounds.front+openingBounds.back)/2,openingBounds.right-openingBounds.left,.16,openingBounds.front-openingBounds.back,slab);continue;}
+  // A tapered slab meets the same four jamb endpoints: no floating rear edge.
+  const shape=new T.Shape();shape.moveTo(openingBounds.left,openingBounds.front);shape.lineTo(openingBounds.right,openingBounds.front);shape.lineTo(innerRight,openingBounds.back);shape.lineTo(innerLeft,openingBounds.back);shape.closePath();
+  const g=new T.ExtrudeGeometry(shape,{depth:.16,bevelEnabled:false,steps:1});g.rotateX(Math.PI/2);g.translate(0,y,0);
+  const pos=g.attributes.position,n=g.attributes.normal,uv=g.attributes.uv;
+  for(let i=0;i<pos.count;i++)uv.setXY(i,(Math.abs(n.getX(i))>.5?pos.getZ(i):pos.getX(i))/1.4,(Math.abs(n.getY(i))>.5?pos.getZ(i):pos.getY(i))/1.4);
+  const m=new T.Mesh(g,slab);m.receiveShadow=true;floorReturns.add(m);
+ }
  // A full-scale enclosed shaft: floor divisions, real rail profiles, brackets and service runs.
  const shaft=new T.Group();shaft.position.x=CX;interiorWorld.add(shaft);
  const fittingSample=useReferenceFitting?createReferenceFitting(renderer,shaft,{steelColor:stainlessColor,steelRough:stainlessRoughness,zincColor:roofColor},fittingLayout,floorLevels):null;
@@ -227,7 +242,7 @@ export async function createWorld(host,onAction,options={}){
  box(shaft,0,-.3,3.7,6.5,.3,8.6,concrete);
  for(let floor=0;floor<floorLevels.length-1;floor++){
   const y=floorLevels[floor],height=floorLevels[floor+1]-y,doorHeight=Math.min(2.45,height-.24);
-  for(const x of [-3.04,3.04]){
+  if(!refinedWalls)for(const x of [-3.04,3.04]){
    box(shaft,x,y,3.7,.012,.018,8.2,joint);
   }
   box(landingDoors,0,y,-.35,6.1,.06,.04,charcoal);
@@ -246,6 +261,20 @@ export async function createWorld(host,onAction,options={}){
   for(const x of [-2.77,0,2.77])box(frontClosure,x,y+.12+dh/2,7.79,.045,dh+.04,.055,shaftMetal.zinc);
   for(const dy of [0,dh])box(frontClosure,0,y+.12+dy,7.785,5.60,.06,.065,shaftMetal.zinc);
   for(const x of [-1.82,1.82])box(frontClosure,x,y+.12+dh/2,7.795,.035,dh-.08,.035,shaftMetal.zinc);
+ }
+ // Inward faces are always present; their backfaces are culled from outside.
+ // Keep frame thickness on the interior side after the camera clears the wall.
+ const closureEdges=new T.Group();
+ if(refinedWalls){
+  frontClosure.traverse(o=>{
+   if(!o.isMesh)return;
+   const source=o.geometry,flat=source.index?source.toNonIndexed():source.clone(),n=flat.attributes.normal,face=[],edge=[];
+   for(let i=0;i<n.count;i+=3)(n.getZ(i)<-.5?face:edge).push(i,i+1,i+2);
+   const part=keep=>{const g=new T.BufferGeometry();for(const name of Object.keys(flat.attributes)){const a=flat.getAttribute(name),data=new Float32Array(keep.length*a.itemSize);keep.forEach((v,i)=>{for(let k=0;k<a.itemSize;k++)data[i*a.itemSize+k]=a.array[v*a.itemSize+k];});g.setAttribute(name,new T.BufferAttribute(data,a.itemSize));}return g;};
+   const rim=new T.Mesh(part(edge),o.material);rim.position.copy(o.position);rim.rotation.copy(o.rotation);rim.scale.copy(o.scale);rim.receiveShadow=true;closureEdges.add(rim);
+   o.geometry=part(face);flat.dispose();if(source!==boxGeometry)source.dispose();
+  });
+  frontClosure.add(closureEdges);
  }
  if(!fittingLayout?.unified)for(const sign of[-1,1]){
   const spans=useReferenceFitting&&sign===1?[[0,FITTING_SAMPLE.railLow],[FITTING_SAMPLE.railHigh,37]]:[[0,37]];
@@ -503,7 +532,7 @@ export async function createWorld(host,onAction,options={}){
   }ceiling.material.uniforms.layerOpacity.value=roofOpacity;roof.visible=ceiling.visible=roofOpacity>.002;
   // Rails and walls stay in the same world; the camera physically passes their foreground edges.
   leafLeft.position.x=-(right-left)*.51*door;leafRight.position.x=(right-left)*.51*door;
-  frontClosure.visible=fromBuilding(p).z<7.65&&u<2.3;backWall.visible=u<2.3;landingDoors.visible=u<2.3;canControl=u>2.3&&u<2.88;renderer.domElement.style.pointerEvents=u>.6?'auto':'none';
+  closureEdges.visible=fromBuilding(p).z<7.65;frontClosure.visible=(refinedWalls||fromBuilding(p).z<7.65)&&u<2.3;backWall.visible=u<2.3;landingDoors.visible=u<2.3;canControl=u>2.3&&u<2.88;renderer.domElement.style.pointerEvents=u>.6?'auto':'none';
   renderer.render(scene,camera);
   const hotspot=openingWorld[0].clone().add(openingWorld[2]).multiplyScalar(.5).project(camera);
   const projected=openingWorld.map(p=>p.clone().project(camera));

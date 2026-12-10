@@ -1,4 +1,4 @@
-import {createWorld} from './world.js?v=20261209-v27c';
+import {createWorld} from './world.js?v=20261210-v28d';
 const host=document.querySelector('#model'),loader=document.querySelector('#loader'),buttons=[document.querySelector('#after'),document.querySelector('#before')];
 let world=null,busy=false,closed=false;
 async function show(next){

@@ -84,7 +84,7 @@ function hardwareBatch(parent, precisionMetal=false) {
 // lights, shadow passes or translucent decals. Use the same floor heights as
 // the fittings, so the soft shadows remain attached during camera movement.
 export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowTexture=null){
- const mat=concrete.clone(),finish=concrete.onBeforeCompile;
+ const mat=concrete.clone(),finish=concrete.onBeforeCompile,refined=!!concrete.userData.refinedWall;
  const matchingSide=sample&&(sample.unified||side===sample.side);
  const armRatio=1-(matchingSide?sample.railInset||0:0)/.65;
  const anchors=levels.slice(0,-1).map((y,i)=>matchingSide&&i===sample.index?sample.y:y+.35);
@@ -117,18 +117,25 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowT
     float shadowBounds=step(0.,shadowUv.x)*step(shadowUv.x,1.)*step(0.,shadowUv.y)*step(shadowUv.y,1.);
     float geometryShade=(texture2D(uFittingShadow,shadowUv+vec2(-.006,-.006)).a+texture2D(uFittingShadow,shadowUv+vec2(.006,-.006)).a+texture2D(uFittingShadow,shadowUv+vec2(-.006,.006)).a+texture2D(uFittingShadow,shadowUv+vec2(.006,.006)).a)*.25;
     armShade=geometryShade*.30*shadowBounds;`:''}
-   float railShade=.055*exp(-pow((contactWall.x-3.74)/${(.29*armRatio).toFixed(5)},2.0));
+   float railShade=${refined?'.30*exp(-pow((contactWall.x-4.03)/.31,2.0))+.05*exp(-pow((contactWall.x-3.74)/.12,2.0))':`.055*exp(-pow((contactWall.x-3.74)/${(.29*armRatio).toFixed(5)},2.0))`};
+   float cornerShade=${refined?'.15*(exp(-max(contactWall.x+.40,0.)/.38)+exp(-max(7.88-contactWall.x,0.)/.38))':'0.0'};
    float serviceCenter=${side<0?'.28':'1.0'};
    float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,anchorDy),vec2(${side<0?'.31,.05':'.24,.06'}));
    float serviceShade=.25*fittingFalloff(serviceDistance,.055,contactAA);
    float inward=step(.5,vFormNormal.x*${(-side).toFixed(1)});
-   float wallOcclusion=clamp(max(plateContact,serviceShade)+armShade+railShade,0.0,.72)*inward;
+   float wallOcclusion=clamp(max(plateContact,serviceShade)+armShade+railShade+cornerShade,0.0,.72)*inward;
    reflectedLight.indirectDiffuse*=1.0-wallOcclusion;
    reflectedLight.indirectSpecular*=1.0-wallOcclusion*.65;
-   reflectedLight.directDiffuse*=1.0-wallOcclusion*.30;
+   reflectedLight.directDiffuse*=1.0-wallOcclusion*${refined?'.75':'.30'};
+   ${refined?`// Soft wall bounce follows the existing tube fixtures, without changing metal lighting.
+    float wallPool=0.;
+    ${shaftLightLayout.map(({y,z})=>`wallPool=max(wallPool,exp(-dot((contactWall-vec2(${z.toFixed(3)},${y.toFixed(3)}))/vec2(1.3,2.2),(contactWall-vec2(${z.toFixed(3)},${y.toFixed(3)}))/vec2(1.3,2.2))));`).join('\n')}
+    wallPool*=${side<0?'1.0':'.32'};
+    reflectedLight.indirectDiffuse*=.85+.12*wallPool;
+    reflectedLight.directDiffuse*=.88+.20*wallPool;`:''}
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v27-${side}-${anchors.length}-${sample?1:0}-${sample?.unified?1:0}-${armRatio}-${shadowTexture?1:0}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v28-${refined?1:0}-${side}-${anchors.length}-${sample?1:0}-${sample?.unified?1:0}-${armRatio}-${shadowTexture?1:0}`;
  return mat;
 }
 
