@@ -1,4 +1,4 @@
-import {createWorld} from './world.js?v=20261210-v28d';
+import {createWorld} from './world.js?v=20261210-v29a';
 const $=s=>document.querySelector(s),host=$('#model'),oldHost=$('#old-model'),loader=$('#loader');
 let world=null,old=null,busy=false,closed=false,refined=true,mode='shaft';
 const buttons=[...document.querySelectorAll('button')];
@@ -7,8 +7,8 @@ async function rebuild(){
  if(busy)return;busy=true;buttons.forEach(b=>b.disabled=true);loader.hidden=false;
  try{
   world?.dispose();old?.dispose();world=old=null;host.replaceChildren();oldHost.replaceChildren();
-  world=await createWorld(host,()=>{},{refinedWalls:refined});world.resize(1672,941);
-  if(mode==='entry'){old=await createWorld(oldHost,()=>{},{refinedWalls:false});old.resize(1672,941);}
+  world=await createWorld(host,()=>{},{refinedLighting:false,refinedWalls:refined});world.resize(1672,941);
+  if(mode==='entry'){old=await createWorld(oldHost,()=>{},{refinedLighting:false,refinedWalls:false});old.resize(1672,941);}
   if(closed){world.dispose();old?.dispose();return;}
   document.body.classList.toggle('entry',mode==='entry');document.body.classList.toggle('full',mode!=='zoom');
   $('#reference').hidden=mode==='entry';oldHost.hidden=mode!=='entry';$('.entry-control').hidden=mode!=='entry';

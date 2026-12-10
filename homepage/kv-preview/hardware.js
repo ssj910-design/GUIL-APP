@@ -1,8 +1,16 @@
 import * as T from './vendor/three.module.min.js';
 
-// Measured against the approved shaft still at the unchanged 02 camera pose.
-// Coordinates belong to the shaft, not the screen, so they retain parallax.
-const shaftLightLayout=[{y:24.82,z:.52},{y:20.33,z:.65},{y:12.70,z:.95},{y:5.10,z:.95}];
+// Reprojected from both endpoints in the selected 1672×941 still at u=1.34.
+// The old first fixture shared the same centre but extended beyond the frame;
+// a visible intermediate fixture was also missing. Positions remain in 3D.
+const previousShaftLights=[{y:24.82,z:.52},{y:20.33,z:.65},{y:12.70,z:.95},{y:5.10,z:.95}];
+const shaftLightLayout=[
+ {y:24.79,z:.506,length:.642,radius:.064},
+ {y:20.29,z:.643,length:1.026,radius:.050},
+ {y:15.86,z:.947,length:1.036,radius:.048},
+ {y:12.70,z:.95,length:1.04,radius:.048},
+ {y:5.10,z:.95,length:1.04,radius:.048}
+];
 
 // Small, repeated fittings share geometry and draw calls. Dimensions are visual
 // references for this KV, not a manufacturer-specific installation drawing.
@@ -83,8 +91,10 @@ function hardwareBatch(parent, precisionMetal=false) {
 // Fixed contact occlusion supplements the broad shaft shadow map without new
 // lights, shadow passes or translucent decals. Use the same floor heights as
 // the fittings, so the soft shadows remain attached during camera movement.
-export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowTexture=null){
+export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowTexture=null,refinedLighting=true){
  const mat=concrete.clone(),finish=concrete.onBeforeCompile,refined=!!concrete.userData.refinedWall;
+ const lighting=refined&&refinedLighting;
+ const lamps=lighting?shaftLightLayout:previousShaftLights;
  const matchingSide=sample&&(sample.unified||side===sample.side);
  const armRatio=1-(matchingSide?sample.railInset||0:0)/.65;
  const anchors=levels.slice(0,-1).map((y,i)=>matchingSide&&i===sample.index?sample.y:y+.35);
@@ -116,9 +126,9 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowT
    ${shadowTexture?`vec2 shadowUv=vec2((contactWall.x-3.75)*${side<0?'-1.0':'1.0'},anchorDy)/vec2(1.6,1.3)+.5;
     float shadowBounds=step(0.,shadowUv.x)*step(shadowUv.x,1.)*step(0.,shadowUv.y)*step(shadowUv.y,1.);
     float geometryShade=(texture2D(uFittingShadow,shadowUv+vec2(-.006,-.006)).a+texture2D(uFittingShadow,shadowUv+vec2(.006,-.006)).a+texture2D(uFittingShadow,shadowUv+vec2(-.006,.006)).a+texture2D(uFittingShadow,shadowUv+vec2(.006,.006)).a)*.25;
-    armShade=geometryShade*.30*shadowBounds;`:''}
-   float railShade=${refined?'.30*exp(-pow((contactWall.x-4.03)/.31,2.0))+.05*exp(-pow((contactWall.x-3.74)/.12,2.0))':`.055*exp(-pow((contactWall.x-3.74)/${(.29*armRatio).toFixed(5)},2.0))`};
-   float cornerShade=${refined?'.15*(exp(-max(contactWall.x+.40,0.)/.38)+exp(-max(7.88-contactWall.x,0.)/.38))':'0.0'};
+    armShade=geometryShade*${lighting?'.39':'.30'}*shadowBounds;`:''}
+   float railShade=${lighting?'.44*exp(-pow((contactWall.x-4.48)/.46,2.0))+.17*exp(-pow((contactWall.x-3.98)/.28,2.0))+.06*exp(-pow((contactWall.x-3.74)/.12,2.0))':refined?'.30*exp(-pow((contactWall.x-4.03)/.31,2.0))+.05*exp(-pow((contactWall.x-3.74)/.12,2.0))':`.055*exp(-pow((contactWall.x-3.74)/${(.29*armRatio).toFixed(5)},2.0))`};
+   float cornerShade=${lighting?'.19*(exp(-max(contactWall.x+.40,0.)/.44)+exp(-max(7.88-contactWall.x,0.)/.44))':refined?'.15*(exp(-max(contactWall.x+.40,0.)/.38)+exp(-max(7.88-contactWall.x,0.)/.38))':'0.0'};
    float serviceCenter=${side<0?'.28':'1.0'};
    float serviceDistance=fittingDistance(vec2(contactWall.x-serviceCenter,anchorDy),vec2(${side<0?'.31,.05':'.24,.06'}));
    float serviceShade=.25*fittingFalloff(serviceDistance,.055,contactAA);
@@ -126,16 +136,17 @@ export function createShaftWallMaterial(concrete,side,levels,sample=null,shadowT
    float wallOcclusion=clamp(max(plateContact,serviceShade)+armShade+railShade+cornerShade,0.0,.72)*inward;
    reflectedLight.indirectDiffuse*=1.0-wallOcclusion;
    reflectedLight.indirectSpecular*=1.0-wallOcclusion*.65;
-   reflectedLight.directDiffuse*=1.0-wallOcclusion*${refined?'.75':'.30'};
+   reflectedLight.directDiffuse*=1.0-wallOcclusion*${lighting?'.90':refined?'.75':'.30'};
    ${refined?`// Soft wall bounce follows the existing tube fixtures, without changing metal lighting.
     float wallPool=0.;
-    ${shaftLightLayout.map(({y,z})=>`wallPool=max(wallPool,exp(-dot((contactWall-vec2(${z.toFixed(3)},${y.toFixed(3)}))/vec2(1.3,2.2),(contactWall-vec2(${z.toFixed(3)},${y.toFixed(3)}))/vec2(1.3,2.2))));`).join('\n')}
+    ${lamps.map(({y,z})=>`wallPool=max(wallPool,exp(-dot((contactWall-vec2(${z.toFixed(3)},${y.toFixed(3)}))/vec2(1.3,2.2),(contactWall-vec2(${z.toFixed(3)},${y.toFixed(3)}))/vec2(1.3,2.2))));`).join('\n')}
     wallPool*=${side<0?'1.0':'.32'};
-    reflectedLight.indirectDiffuse*=.85+.12*wallPool;
-    reflectedLight.directDiffuse*=.88+.20*wallPool;`:''}
+    // A local pool and a soft near-fixture falloff, not a uniformly bright wall.
+    reflectedLight.indirectDiffuse*=${lighting?'.80+.64*wallPool':'.85+.12*wallPool'};
+    reflectedLight.directDiffuse*=${lighting?'.82+.90*wallPool':'.88+.20*wallPool'};`:''}
    `);
  };
- mat.customProgramCacheKey=()=>`shaft-contact-v28-${refined?1:0}-${side}-${anchors.length}-${sample?1:0}-${sample?.unified?1:0}-${armRatio}-${shadowTexture?1:0}`;
+ mat.customProgramCacheKey=()=>`shaft-contact-v29-${lighting?1:0}-${refined?1:0}-${side}-${anchors.length}-${sample?1:0}-${sample?.unified?1:0}-${armRatio}-${shadowTexture?1:0}`;
  return mat;
 }
 
@@ -184,20 +195,23 @@ export function addShaftHardware(shaft,landingDoors,levels,m,sample=null){
  h.flush();doors.flush();
 }
 
-export function addShaftLights(shaft,m){
+export function addShaftLights(shaft,m,refinedLighting=true){
  const h=hardwareBatch(shaft,true);
  const diffuser=new T.MeshStandardMaterial({color:0xf2f1e8,emissive:0xfffcf2,emissiveIntensity:3.0,roughness:.55,metalness:0});
  const cap=new T.MeshStandardMaterial({color:0x5e6466,roughness:.6,metalness:.55});
- for(const {y,z} of shaftLightLayout){
-  // A raised linear luminaire: mounting feet, reflector, diffuser and end caps.
-  for(const dy of [-.44,.44]){
+ const tube=new T.CylinderGeometry(1,1,1,24);
+ for(const {y,z,length=1.14,radius=.046} of refinedLighting?shaftLightLayout:previousShaftLights){
+  // All parts follow the measured diffuser length, including the mounting feet.
+  for(const dy of refinedLighting?[-length*.38,length*.38]:[-.44,.44]){
    h.box([.055,.12,.15],m.zinc,[-3.025,y+dy,z]);
    h.box([.12,.035,.11],m.zinc,[-2.94,y+dy,z]);
   }
-  h.box([.055,1.32,.18],m.zinc,[-2.925,y,z]);
-  h.cylinder(.046,1.14,diffuser,[-2.85,y,z],[0,0,0],24);
-  for(const dy of [-.61,.61])h.cylinder(.058,.085,cap,[-2.85,y+dy,z],[0,0,0],24);
+  h.box([.055,length+.18,.18],m.zinc,[-2.925,y,z]);
+  if(refinedLighting)h.put(tube,diffuser,[-2.85,y,z],[0,0,0],[radius,length,radius]);
+  else h.cylinder(.046,1.14,diffuser,[-2.85,y,z],[0,0,0],24);
+  for(const dy of [-length/2-.04,length/2+.04])h.cylinder(radius+.012,.085,cap,[-2.85,y+dy,z],[0,0,0],24);
  }
+ if(!refinedLighting)tube.dispose();
  h.flush();
 }
 
