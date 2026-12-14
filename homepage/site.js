@@ -77,12 +77,13 @@ if (inquiryDialog) {
   openLinkedInquiry();
   window.addEventListener('hashchange', openLinkedInquiry);
 }
-// Contact form: retain entries on failure and show success only after SMTP accepts the email.
+// Success requires a durable inquiry record (or SMTP acceptance in legacy mail-only mode).
 const inquiryForm = document.querySelector('#inquiry-form');
 if (inquiryForm) {
 const formStatus = document.querySelector('#form-status');
 const submitButton = inquiryForm.querySelector('[type="submit"]');
 let formToken = '';
+let submissionId = crypto.randomUUID();
 let formAvailable = false;
 function showFormStatus(message, style='') { formStatus.textContent=message; formStatus.className=`form-status ${style}`; }
 async function refreshFormToken() {
@@ -105,6 +106,7 @@ inquiryForm.addEventListener('submit', async event => {
   const payload=Object.fromEntries(values.entries());
   payload.consent=values.get('consent')==='on';
   payload.token=formToken;
+  payload.submissionId=submissionId;
   submitButton.disabled=true;
   submitButton.textContent='접수 중…';
   showFormStatus('문의 내용을 전송하고 있습니다.');
@@ -113,6 +115,7 @@ inquiryForm.addEventListener('submit', async event => {
     const result=await response.json();
     if (!response.ok || result.ok!==true) throw new Error(result.error || '전송하지 못했습니다. 잠시 후 다시 시도해 주세요.');
     inquiryForm.reset();
+    submissionId=crypto.randomUUID();
     await refreshFormToken();
     showFormStatus('상담신청이 접수되었습니다. 남겨주신 연락처로 안내드리겠습니다.','success');
   } catch (error) {

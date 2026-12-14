@@ -33,6 +33,13 @@ for (const file of files) {
   for (const match of source.matchAll(/\bassets\/([a-zA-Z0-9][a-zA-Z0-9._-]*)/g)) assets.add(match[1]);
   await writeFile(`${root}public/${file}`, source);
 }
+// Explicit static allowlist; no admin server code, setup SQL or credentials are published.
+await mkdir(`${root}public/admin`, {recursive:true});
+for (const file of ['index.html','admin.css','admin.js']) {
+  const source=await readFile(`${root}admin/${file}`, 'utf8');
+  for (const match of source.matchAll(/\bassets\/([a-zA-Z0-9][a-zA-Z0-9._-]*)/g)) assets.add(match[1]);
+  await writeFile(`${root}public/admin/${file}`,source);
+}
 await mkdir(`${root}public/assets`, {recursive:true});
 for (const file of assets) {
   // A missing referenced asset fails the build instead of shipping a broken image.

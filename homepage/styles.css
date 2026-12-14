@@ -115,3 +115,14 @@ html.inquiry-open{overflow:hidden}
 @media(max-width:420px){
  .inquiry-dialog select:has(option[value="안전장치 설치"]:checked)+.service-choice-note{display:block;margin-top:8px;font-size:16px;line-height:1.6;color:#475569}
 }
+
+/* Seven safety items: shared by the detail page and services tab. */
+.safety-grid.safety-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:28px;padding:0;list-style:none}
+.safety-grid.safety-cards>li{display:block;position:relative;padding:0;overflow:hidden;border:1px solid #dce5ee;border-radius:16px;background:#fff}
+.safety-cards img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;background:#eef3f7}
+.safety-cards .safety-card-copy{padding:24px}
+.safety-cards .safety-card-number{display:block;position:static;font-size:16px;color:#2462c4;font-weight:600;margin:0 0 12px}
+.safety-cards h3,.safety-cards h4{font-size:21px;line-height:1.5;margin:0 0 12px;word-break:keep-all}
+.safety-cards p{font-size:16px;line-height:1.8;margin:0;color:#536176;word-break:keep-all}
+@media(min-width:760px){.safety-grid.safety-cards>li:last-child{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;align-items:center}}
+@media(max-width:759px){.safety-grid.safety-cards{grid-template-columns:1fr;gap:20px}.safety-cards .safety-card-copy{padding:22px}}
