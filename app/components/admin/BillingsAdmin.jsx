@@ -937,7 +937,15 @@ function BillingInvoiceSendModal({ b, data, onClose, onInvoiceSent }) {
       body: JSON.stringify(invoice),
     });
     const pdfUrl = genRes.headers.get("x-invoice-url");
-    return { invoice, pdfUrl, ok: genRes.ok && !!pdfUrl };
+    if (genRes.ok && pdfUrl) return { invoice, pdfUrl, ok: true };
+    // 실패 사유를 그대로 올려보낸다 — "PDF 생성 실패"만 보이면 서버 오류인지 업로드 실패인지 모른다.
+    // 라우트는 생성 실패를 200 + JSON으로 돌려주므로 응답 형식으로 가른다.
+    const reason = genRes.headers.get("content-type")?.includes("json")
+      ? (await genRes.json().catch(() => null))?.reason || "알 수 없는 오류"
+      : !genRes.ok
+        ? `서버 오류 ${genRes.status}` + (genRes.status === 504 ? " (생성 시간 초과)" : "")
+        : "PDF는 만들어졌는데 스토리지 업로드에 실패했습니다";
+    return { invoice, pdfUrl, ok: false, reason };
   }
 
   async function refreshPreview() {
@@ -972,9 +980,9 @@ function BillingInvoiceSendModal({ b, data, onClose, onInvoiceSent }) {
     setSending(true);
     setResults(null);
 
-    const { invoice, pdfUrl, ok } = await buildInvoiceAndPdf();
+    const { invoice, pdfUrl, ok, reason } = await buildInvoiceAndPdf();
     if (!ok) {
-      setResults({ email: { ok: false, reason: "PDF 생성 실패" }, kakao: { ok: false, reason: "PDF 생성 실패" } });
+      setResults({ email: { ok: false, reason }, kakao: { ok: false, reason } });
       setSending(false);
       return;
     }
@@ -1020,9 +1028,9 @@ function BillingInvoiceSendModal({ b, data, onClose, onInvoiceSent }) {
     setTestSending(true);
     setTestResults(null);
 
-    const { invoice, pdfUrl, ok } = await buildInvoiceAndPdf();
+    const { invoice, pdfUrl, ok, reason } = await buildInvoiceAndPdf();
     if (!ok) {
-      setTestResults({ email: { ok: false, reason: "PDF 생성 실패" } });
+      setTestResults({ email: { ok: false, reason } });
       setTestSending(false);
       return;
     }

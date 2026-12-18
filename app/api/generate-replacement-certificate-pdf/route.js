@@ -9,6 +9,9 @@ import { certFingerprint } from "@/lib/certificateFingerprint";
 
 import { authGuard } from "@/lib/verifyToken";
 
+// 사진이 여러 장 붙은 문서는 기본 제한(짧다) 안에 못 끝내고 504가 난다 — 발송 라우트와 같은 60초.
+export const maxDuration = 60;
+
 export async function POST(request) {
   const denied = authGuard(request, { adminOnly: true }); if (denied) return denied;
   const cert = await request.json().catch(() => null);
