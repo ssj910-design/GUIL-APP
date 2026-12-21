@@ -1055,7 +1055,7 @@ function BillingInvoiceSendModal({ b, data, onClose, onInvoiceSent }) {
   }
 
   return (
-    <Modal title={`${b.siteName ?? "-"} 청구서 ${actionLabel}`} onClose={onClose} wide="2xl">
+    <Modal title={`${siteNameOf(b, data)} 청구서 ${actionLabel}`} onClose={onClose} wide="2xl">
       <div className="flex flex-col lg:flex-row gap-5">
         <div className="lg:w-64 shrink-0 space-y-4">
           <div>
@@ -1689,7 +1689,7 @@ export default function BillingsAdmin({ data, setData }) {
       notify("todo_assigned", {
         profileIds: [b.engineerId],
         title: "청구가 취소되어 할일이 다시 열렸어요",
-        body: `${b.siteName ?? ""} · ${b.part ?? ""} — 다시 청구해주세요 (${reason})`,
+        body: `${siteNameOf(b, data)} · ${b.part ?? ""} — 다시 청구해주세요 (${reason})`,
         url: `/?openTodo=${reopened[0]}`,
       });
     }
