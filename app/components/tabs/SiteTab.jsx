@@ -68,7 +68,12 @@ function ElevatorDetailScreen({ site, unit, subTab, setSubTab, failures, inspect
   const { history: inspectionHistory, loading: historyLoading, reason: historyReason, retry: retryHistory } = useInspectionHistory(unitGovNo);
   const manualInspections = [...inspections.filter((i) => i.siteId === site.id)].sort((a, b) => new Date(b.dueDate) - new Date(a.dueDate));
   // 호기가 지정된 청구건은 그 호기에서만, 호기 미지정(기존) 청구건은 현장 전체에서 계속 보여줍니다.
-  const unitBillings = billings.filter((b) => b.siteName === site.name && (!b.elevatorNo || b.elevatorNo === unit || b.elevatorNos?.includes(unit)));
+  // site_name(옛 텍스트)이 오타·옛 이름이면 FK가 맞는 청구도 통째로 빠진다 — unit_id가
+  // 이 호기면 먼저 통과시킨다(관리자 콘솔 호기 상세와 같은 규칙).
+  const unitBillings = billings.filter((b) =>
+    (realUnit?.id && b.unitId === realUnit.id)
+    || (b.siteName === site.name && (!b.elevatorNo || b.elevatorNo === unit || b.elevatorNos?.includes(unit)))
+  );
   // 어느 호기가 이 견적을 다루는지는 quoteCoversUnit(lib/utils.js)이 판정한다 — elevatorNos에
   // "1호기"처럼 호기 라벨만 들어있고 현장 구분이 없어, 현장 체크(siteId)를 먼저 걸러야 다른
   // 현장의 같은 번호 호기에서도 보이는 버그가 생기지 않는다.
