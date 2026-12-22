@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import {createCabinProjection} from './cabin-projection.js?v=36';
 import {addShaftHardware,addShaftLights,addRoofHardware,createShaftWallMaterial} from './hardware.js?v=20261210-v30a';
 import {createReferenceFitting,FITTING_SAMPLE} from './reference-fitting.js?v=20261210-v30a';
 import {createConcreteFinish} from './concrete-finish.js?v=20261210-v30a';
@@ -29,6 +30,7 @@ export async function createWorld(host,onAction,options={}){
  const interiorWorld=new T.Group();interiorWorld.position.copy(pivot).multiplyScalar(-1);buildingFrame.add(interiorWorld);
  const intoBuilding=p=>new T.Vector3(...p).sub(pivot).multiply(buildingScale).applyAxisAngle(new T.Vector3(0,1,0),buildingAngle).add(buildingFrame.position);
  const loader=new T.TextureLoader();
+ const plateReady=options.shortEntry?loader.loadAsync('./assets/guil-cabin-projection-v36.webp').catch(()=>null):null;
  const [exterior,interior,concreteTexture,concreteNormal,concreteRoughness,stainlessColor,stainlessNormal,stainlessRoughness,roofColor,roofNormal,roofRoughness]=await Promise.all([
   './assets/guil-elevator-building-photoreal.webp','./assets/guil-elevator-cabin-satin-silver-v22.webp',
   ...['guil-hoistway-concrete','guil-brushed-stainless','guil-car-roof-steel'].flatMap(name=>['color','normal','roughness'].map(map=>`./assets/materials/${name}-${map}.webp`))
@@ -184,7 +186,18 @@ export async function createWorld(host,onAction,options={}){
   shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',`
    float edge=1.0;
    for(int i=0;i<4;i++){edge=min(edge,insideEdge(uOpening[i],uOpening[(i+1)%4],vMapUv));}
-   float opening=smoothstep(-.001,.004,edge);
+   // The source covers the whole building. Narrow the feather with
+   // magnification so the lintel does not turn into a blurred blue strip.
+   float px=max(fwidth(edge),.00012);
+   float closeUp=uEntry*(1.0-smoothstep(.35,1.,length(fwidth(vMapUv)*vec2(1672.,941.))));
+   float opening=mix(smoothstep(-.001,.004,edge),smoothstep(-px,2.*px,edge),closeUp);
+   if(closeUp>.01){
+    vec2 texel=1./vec2(1672.,941.);
+    vec3 nearColor=(texture2D(map,vMapUv+vec2(texel.x,0.)).rgb+texture2D(map,vMapUv-vec2(texel.x,0.)).rgb
+      +texture2D(map,vMapUv+vec2(0.,texel.y)).rgb+texture2D(map,vMapUv-vec2(0.,texel.y)).rgb)*.25;
+    vec3 c=diffuseColor.rgb;
+    diffuseColor.rgb+=closeUp*clamp((c-nearColor)*.62,-.22*c,.14*(1.-c));
+   }
    vec2 photoPixel=vec2(vMapUv.x*1672.0,(1.0-vMapUv.y)*941.0);
    float aperture=mix(glassPane(photoPixel),opening,uEntry);
    diffuseColor.rgb*=1.0-.12*uEntry*opening*(1.0-smoothstep(.003,.019,edge));
@@ -208,6 +221,10 @@ export async function createWorld(host,onAction,options={}){
  // The original rectangular reveal left a 0.70 m lateral gap at the left jamb.
  const innerLeft=refinedWalls?CX-3.06:openingBounds.left,innerRight=refinedWalls?CX+3.06:openingBounds.right;
  const innerOpening=[[innerLeft,openingBounds.bottom,openingBounds.back],[innerRight,openingBounds.bottom,openingBounds.back],[innerRight,openingBounds.top,openingBounds.back],[innerLeft,openingBounds.top,openingBounds.back]].map(intoBuilding);
+ // This is the top opening the camera travels through, between the slabs.
+ const zReveal=openingBounds.back, sill=floorLevels.at(-3), lintel=floorLevels.at(-2)-.16;
+ const entryWindow=[[innerLeft,sill,zReveal],[innerRight,sill,zReveal],
+   [innerRight,lintel,zReveal],[innerLeft,lintel,zReveal]].map(intoBuilding);
  function updateOpening(){
   if(camera.position.z<=8.1)return;
   openingWorld.forEach((p,i)=>{const t=(8-camera.position.z)/(p.z-camera.position.z);const x=mix(camera.position.x,p.x,t),y=mix(camera.position.y,p.y,t);openingCorners.value[i].set(x/PHOTO_W+.5,(y-20)/PHOTO_H+.5);});
@@ -477,7 +494,11 @@ export async function createWorld(host,onAction,options={}){
  const displayCenter=d1.clone().add(d2).multiplyScalar(.5);
  box(cabin,displayCenter.x,displayCenter.y,2.006,Math.abs(d2.x-d1.x)+.026,Math.abs(d2.y-d1.y)+.026,.027,charcoal);
  displayMesh.position.copy(displayCenter);displayMesh.rotation.y=Math.PI;cabin.add(displayMesh);
- function setFloor(n){const ctx=displayCanvas.getContext('2d');ctx.fillStyle='#080d13';ctx.fillRect(0,0,512,192);ctx.fillStyle='#edf6ff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 112px Arial';ctx.fillText(String(n).padStart(2,'0'),310,103);ctx.lineWidth=12;ctx.lineCap='square';ctx.lineJoin='miter';ctx.strokeStyle='#c8e6f7';ctx.beginPath();ctx.moveTo(150,132);ctx.lineTo(150,62);ctx.moveTo(120,92);ctx.lineTo(150,62);ctx.lineTo(180,92);ctx.stroke();displayTexture.needsUpdate=true;}
+ let floorNumber=7;
+ function setFloor(n){floorNumber=n;const ctx=displayCanvas.getContext('2d');ctx.fillStyle='#080d13';ctx.fillRect(0,0,512,192);ctx.fillStyle='#edf6ff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 112px Arial';ctx.fillText(String(n).padStart(2,'0'),310,103);ctx.lineWidth=12;ctx.lineCap='square';ctx.lineJoin='miter';ctx.strokeStyle='#c8e6f7';ctx.beginPath();ctx.moveTo(150,132);ctx.lineTo(150,62);ctx.moveTo(120,92);ctx.lineTo(150,62);ctx.lineTo(180,92);ctx.stroke();displayTexture.needsUpdate=true;}
+ const cabinPlate=await plateReady;
+ if(cabinPlate){cabinPlate.colorSpace=T.SRGBColorSpace;cabinPlate.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4);}
+ const projectedCabin=cabinPlate&&createCabinProjection(interiorWorld,cabin,cabinPlate,displayMesh);
  const hitMaterial=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false,side:T.DoubleSide});const hits=[];
  function panelHit(px,py,action){const p=frontPoint(px,py,1.98),m=new T.Mesh(new T.CircleGeometry(.07,16),hitMaterial);m.position.copy(p);m.rotation.y=Math.PI;cabin.add(m);hits.push({mesh:m,action});}
  for(let row=0;row<6;row++)for(let col=0;col<2;col++)panelHit(col?1236:1199,365+row*30.6,`floor:${11-row*2+col}`);
@@ -490,8 +511,9 @@ export async function createWorld(host,onAction,options={}){
  // Architectural photography uses a low eye line with an upward lens shift.
  // Keep that optical center fixed on every viewport; crop with the lens, not by
  // moving the camera, so the inset geometry and the photo retain the same view.
+ let stationaryFrame='';
  let w=1,h=1,mobile=false,initial=[0,exteriorEye,8+exteriorDistance],startFov=34,lensX=0,lensY=0;
- function resize(width,height){w=width;h=height;mobile=w<700;renderer.setSize(w,h);camera.aspect=w/h;
+ function resize(width,height){stationaryFrame='';w=width;h=height;mobile=w<700;renderer.setSize(w,h);camera.aspect=w/h;
   const halfHeight=Math.min(PHOTO_H/2,PHOTO_W/(2*camera.aspect)),halfWidth=halfHeight*camera.aspect;
   startFov=2*T.MathUtils.radToDeg(Math.atan(halfHeight/exteriorDistance));
   lensY=(20-exteriorEye)/halfHeight;lensX=mobile?(PHOTO_W-2*halfWidth)*.08/halfWidth:0;
@@ -500,7 +522,7 @@ export async function createWorld(host,onAction,options={}){
  function interpolate(keys,u,field){let i=0;while(i<keys.length-2&&u>keys[i+1].u)i++;const a=keys[i],b=keys[i+1],p=keys[Math.max(0,i-1)],n=keys[Math.min(keys.length-1,i+2)];const t=clamp((u-a.u)/(b.u-a.u)),dt=b.u-a.u;
   return a[field].map((v,j)=>{const d0=(a[field][j]-p[field][j])/Math.max(.01,a.u-p.u),d1=(b[field][j]-a[field][j])/dt,d2=(n[field][j]-b[field][j])/Math.max(.01,n.u-b.u);const tangent=(x,y)=>x*y<=0?0:Math.sign(x)*Math.min(Math.abs((x+y)/2),3*Math.min(Math.abs(x),Math.abs(y)));const m0=tangent(d0,d1)*dt,m1=tangent(d1,d2)*dt;return(2*t*t*t-3*t*t+1)*v+(t*t*t-2*t*t+t)*m0+(-2*t*t*t+3*t*t)*b[field][j]+(t*t*t-t*t)*m1;});
  }
- function update(u,peek,door,reduced,draw=true){
+ function update(u,peek,door,reduced,draw=true,showProjection=true){
   const interiorFov=2*T.MathUtils.radToDeg(Math.atan(Math.tan(T.MathUtils.degToRad(25))*Math.max(1,1.02/camera.aspect)*CABIN_HEIGHT_SCALE/buildingScale.z));
   const eyeY=18+1.9*CABIN_HEIGHT_SCALE;
   const poses=[
@@ -536,12 +558,35 @@ export async function createWorld(host,onAction,options={}){
   // Rails and walls stay in the same world; the camera physically passes their foreground edges.
   leafLeft.position.x=-(right-left)*.51*door;leafRight.position.x=(right-left)*.51*door;
   closureEdges.visible=fromBuilding(p).z<7.65;frontClosure.visible=(refinedWalls||fromBuilding(p).z<7.65)&&u<2.3;backWall.visible=u<2.3;landingDoors.visible=u<2.3;canControl=u>2.3&&u<2.88;renderer.domElement.style.pointerEvents=u>.6?'auto':'none';
-  if(draw)renderer.render(scene,camera);
-  else if(canControl)cabin.updateWorldMatrix(true,true);
+  // Hide the shaft light in the recess before the lens passes the lintel.
+  // This affects the small inner opening, not the daylight on the facade.
+  if(options.shortEntry){
+   const shade=phase(u,.45,.81)*(1-phase(u,1.025,1.24));
+   upperLight.intensity*=1-.91*shade;
+   ambient.intensity*=1-.5*shade;
+   key.intensity*=1-.62*shade;
+  }
+  const inside=showProjection&&!!projectedCabin&&u>=2.447;
+  projectedCabin?.update(inside,door,floorNumber);
+  if(projectedCabin){
+   shaft.visible=!inside;
+   renderer.shadowMap.autoUpdate=!inside;
+  }
+  // Reuse the completed WebGL view for the two camera holds. DOM text
+  // can keep animating without redrawing the whole building each frame.
+  const stationary=draw&&options.shortEntry?
+   u===0?'facade:'+peek:inside&&u>=2.5&&u<=3.55?'car:'+door+':'+floorNumber:'':'';
+  if(draw&&(!stationary||stationary!==stationaryFrame))renderer.render(scene,camera);
+  if(canControl&&(!draw||inside))cabin.updateWorldMatrix(true,true);
+  stationaryFrame=stationary;
   const hotspot=openingWorld[0].clone().add(openingWorld[2]).multiplyScalar(.5).project(camera);
   const projected=openingWorld.map(p=>p.clone().project(camera));
-  return {hotspot:{x:(hotspot.x*.5+.5)*w,y:(-.5*hotspot.y+.5)*h},hoverBox:{left:Math.min(...projected.map(p=>(p.x*.5+.5)*w)),right:Math.max(...projected.map(p=>(p.x*.5+.5)*w)),top:Math.min(...projected.map(p=>(-.5*p.y+.5)*h)),bottom:Math.max(...projected.map(p=>(-.5*p.y+.5)*h))},camera:p,carY:cabin.position.y,roofOpacity};
+  const aperture=options.shortEntry&&u>.8&&u<1.026?entryWindow.map(point=>{
+   const v=point.clone().project(camera);
+   return [(50+50*v.x).toFixed(3),(50-50*v.y).toFixed(3)];
+  }):null;
+  return {aperture,hotspot:{x:(hotspot.x*.5+.5)*w,y:(-.5*hotspot.y+.5)*h},hoverBox:{left:Math.min(...projected.map(p=>(p.x*.5+.5)*w)),right:Math.max(...projected.map(p=>(p.x*.5+.5)*w)),top:Math.min(...projected.map(p=>(-.5*p.y+.5)*h)),bottom:Math.max(...projected.map(p=>(-.5*p.y+.5)*h))},camera:p,carY:cabin.position.y,roofOpacity};
  }
- function dispose(){fittingSample?.dispose();renderer.dispose();environment.dispose();cabinEnvironment.dispose();shaftMetal.environment.dispose();pbrTextures.forEach(t=>t.dispose());scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();}});}
+ function dispose(){cabinPlate?.dispose();fittingSample?.dispose();renderer.dispose();environment.dispose();cabinEnvironment.dispose();shaftMetal.environment.dispose();pbrTextures.forEach(t=>t.dispose());scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();}});}
  setFloor(7);return {resize,update,setFloor,dispose,canvas:renderer.domElement};
 }
