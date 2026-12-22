@@ -1,4 +1,5 @@
-import {createWorld} from './world.js?v=20261210-v30a';
+import {createWorld} from './world.js?v=35b';
+import {createEntry} from './entry.js?v=35b';
 import {sceneAtScroll,scrollAtScene,advanceMotion,autoplayAtTime,AUTOPLAY_HOLD,AUTOPLAY_DURATION} from './motion.js?v=20261210-v30a';
 const $=s=>document.querySelector(s);
 const ui={experience:$('.experience'),world:$('#world'),hotspot:$('#hotspot'),copy:$('.scene-copy'),title:$('#stage-title'),label:$('#stage-label'),description:$('#stage-description'),index:$('#stage-index'),kicker:$('#hotspot-kicker'),action:$('#hotspot-title'),ending:$('.brand-ending'),endingContent:$('.ending-content'),hint:$('#interaction-hint'),steps:[...document.querySelectorAll('[data-go]')],controls:$('.cabin-controls'),vignette:$('.scene-vignette')};
@@ -11,7 +12,10 @@ const stages=[
  {label:'승강기 내부',title:'안전한 이동의 안쪽.',description:'매일 마주하는 문 너머에,\n구일엘리베이터가 있습니다.',hint:'계속 스크롤하면 문이 열립니다'},
  {label:'구일엘리베이터',title:'구일엘리베이터',description:'',hint:'위로 스크롤하면 이전 공간으로 돌아갑니다'}
 ];
-let world,ready=false,stage=-1,progress=0,target=0,velocity=0,brandTime=0,peek=0,hover=false,focused=false,pinned=false,door=0,manualDoor=null,frame=0,lastTime=0,width=0,height=0,mobile=false,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,view=null,selectedFloor=null,carFloor=7;
+const params=new URLSearchParams(location.search);
+const before=key=>params.get(key)==='before';
+const useEntry=!['entry','services','lighting','fitting','support','fittings','walls'].some(before);
+let entry,world,ready=false,stage=-1,progress=0,target=0,velocity=0,brandTime=0,peek=0,hover=false,focused=false,pinned=false,door=0,manualDoor=null,frame=0,lastTime=0,width=0,height=0,mobile=false,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches,view=null,selectedFloor=null,carFloor=7;
 let playback='manual',autoplayTime=0,expectedScrollY=scrollY,interacted=false;
 const autoActive=()=>playback==='waiting'||playback==='playing';
 function setPlayback(mode){playback=mode;document.body.dataset.playback=mode;setHint();}
@@ -35,7 +39,7 @@ for(const s of['#close-info','#start-review'])$(s).addEventListener('click',()=>
 info.addEventListener('click',e=>{if(e.target!==info)return;const r=info.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)info.close();});
 $('#retry').addEventListener('click',()=>location.reload());
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>{reduced=e.matches;if(reduced)takeControl();wake();});
-function fallback(error){console.error('KV preview unavailable:',error);ready=false;document.body.classList.remove('loading');document.body.classList.add('unavailable');$('#fallback').hidden=false;ui.hotspot.hidden=true;ui.steps.forEach(b=>b.disabled=true);}
+function fallback(error){entry?.pause();console.error('KV preview unavailable:',error);ready=false;document.body.classList.remove('loading');document.body.classList.add('unavailable');$('#fallback').hidden=false;ui.hotspot.hidden=true;ui.steps.forEach(b=>b.disabled=true);}
 function setCopy(next,force=false){if(next===stage&&!force)return;stage=next;const s={...stages[stage]};if(stage===0&&mobile)s.description='승강로 표시를 눌러보세요.\n외벽 너머의 공간이 드러납니다.';document.body.dataset.stage=stage;ui.index.textContent=`0${stage+1}`;ui.label.textContent=s.label;ui.title.textContent=s.title;ui.description.replaceChildren(...s.description.split('\n').flatMap((text,i)=>i?[document.createElement('br'),document.createTextNode(text)]:[document.createTextNode(text)]));ui.copy.setAttribute('aria-hidden',String(stage===3));setHint();ui.steps.forEach((b,i)=>i===stage?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current'));ui.hotspot.hidden=stage!==0;ui.kicker.textContent=mobile?'눌러서 내부 보기':'마우스를 올려보세요';ui.ending.setAttribute('aria-hidden',String(stage!==3));$('#ending-replay').tabIndex=stage===3?0:-1;document.body.classList.toggle('ended',stage===3);}
 function scrollTarget(){return sceneAtScroll(clamp(scrollY/Math.max(1,document.documentElement.scrollHeight-innerHeight)));}
 function jump(index){if(!ready)return;takeControl();pinned=false;manualDoor=null;$('#door-status').textContent='문이 닫혀 있습니다.';if(index===0){selectedFloor=null;showFloor(7);}window.scrollTo({top:(document.documentElement.scrollHeight-innerHeight)*scrollAtScene(STOPS[index]),behavior:reduced?'instant':'smooth'});}
@@ -58,7 +62,7 @@ addEventListener('scroll',()=>{if(autoActive()&&Math.abs(scrollY-expectedScrollY
 function resize(){
  const nextWidth=ui.experience.clientWidth,nextHeight=ui.experience.clientHeight;
  const resized=width>0&&(width!==nextWidth||height!==nextHeight);
- width=nextWidth;height=nextHeight;const prev=mobile;mobile=width<700;world?.resize(width,height);
+ width=nextWidth;height=nextHeight;const prev=mobile;mobile=width<700;world?.resize(width,height);entry?.resize(width,height);
  const lockup=$('.ending-lockup'),logo=$('.ending-lockup img');
  lockup.style.setProperty('--logo-center-offset',`${(lockup.offsetWidth-logo.offsetWidth)/2}px`);
  lockup.style.setProperty('--logo-center-offset-y',`${(ui.endingContent.offsetHeight-lockup.offsetHeight)/2}px`);
@@ -74,7 +78,9 @@ function render(now){frame=0;if(!ready||document.hidden)return;const dt=lastTime
  document.body.dataset.autoplayTime=autoplayTime.toFixed(2);const u=progress;setCopy(u<.88?0:u<2.32?1:u<3.98?2:3);
  const wantPeek=u<.45&&(hover||focused||pinned)?1:0;peek=mix(peek,wantPeek,1-Math.exp(-dt*(reduced?100:5)));const peeking=peek>.4;document.body.classList.toggle('is-peeking',peeking);ui.hotspot.setAttribute('aria-pressed',String(peeking));ui.action.textContent=peeking?'외벽 너머, 승강로':'승강로 투시 보기';
  const canControl=u>2.45&&u<2.88;if(u<2.2||u>3.6)manualDoor=null;const autoDoor=phase(u,2.92,3.55),wantDoor=canControl&&manualDoor!==null?manualDoor:manualDoor===1&&u>=2.88?1:autoDoor;door=mix(door,wantDoor,reduced?1:1-Math.exp(-dt*4.8));if(Math.abs(door-wantDoor)<.001)door=wantDoor;
- view=world.update(u,peek,door,reduced);
+ const usingControls=u>2.3&&(manualDoor!==null||selectedFloor!==null);
+ const covered=entry?.update(u,autoActive()?autoplayTime:null,usingControls);
+ view=world.update(u,peek,door,reduced,!covered);
  const passage=phase(u,3.55,4.18);ui.ending.style.opacity=u>2.3?'1':'0';ui.endingContent.style.transform=`translateY(${mix(mobile?4:20,0,passage)}px) scale(${mix(mobile?.73:.64,1,passage)})`;
  const brandActive=u>2.45&&door>.12;brandTime=brandActive?(reduced?4.5:Math.min(4.5,brandTime+dt)):0;
  const logoReveal=phase(brandTime,0,.65),logoSettle=phase(brandTime,1.0,2.15),wordReveal=phase(brandTime,2.3,3.25);
@@ -91,6 +97,8 @@ function render(now){frame=0;if(!ready||document.hidden)return;const dt=lastTime
  document.body.dataset.progress=u.toFixed(3);document.body.dataset.peek=peek.toFixed(2);document.body.dataset.door=door>.95?'open':door<.01?'closed':'moving';document.body.dataset.camera=view.camera.map(n=>n.toFixed(2)).join(',');document.body.dataset.carY=view.carY.toFixed(2);document.body.dataset.roofOpacity=view.roofOpacity.toFixed(3);$('#journey-progress-bar').style.transform=`scaleX(${u/MAX})`;
  if(autoActive()||(brandActive&&brandTime<4.5)||Math.abs(progress-target)>.0006||Math.abs(velocity)>.003||Math.abs(peek-wantPeek)>.001||Math.abs(door-wantDoor)>.001)wake();
 }
-async function init(){world=await createWorld(ui.world,action,{separateServices:new URLSearchParams(location.search).get('services')!=='before',refinedLighting:new URLSearchParams(location.search).get('lighting')!=='before',referenceFitting:new URLSearchParams(location.search).get('fitting')!=='before',compactSupport:new URLSearchParams(location.search).get('support')!=='before',unifiedFittings:new URLSearchParams(location.search).get('fittings')!=='before',refinedWalls:new URLSearchParams(location.search).get('walls')!=='before'});world.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback(new Error('Graphics context lost'));});ready=true;progress=target=scrollTarget();resize();setCopy(0);showFloor(7);setPlayback(!reduced&&!interacted&&scrollY<2?'waiting':'manual');ui.steps.forEach(b=>b.disabled=false);ui.hotspot.disabled=false;$('#reset').disabled=false;$('#ending-replay').disabled=false;document.body.dataset.ready='true';document.body.classList.remove('loading');wake();}
+async function init(){world=await createWorld(ui.world,action,{separateServices:!before('services'),refinedLighting:!before('lighting'),referenceFitting:!before('fitting'),compactSupport:!before('support'),unifiedFittings:!before('fittings'),refinedWalls:!before('walls'),shortEntry:useEntry});
+ if(useEntry)entry=createEntry(ui.world,wake);
+ world.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fallback(new Error('Graphics context lost'));});ready=true;progress=target=scrollTarget();resize();setCopy(0);showFloor(7);setPlayback(!reduced&&!interacted&&scrollY<2?'waiting':'manual');ui.steps.forEach(b=>b.disabled=false);ui.hotspot.disabled=false;$('#reset').disabled=false;$('#ending-replay').disabled=false;document.body.dataset.ready='true';document.body.classList.remove('loading');wake();}
 document.fonts.ready.then(()=>{resize();wake();});
-const observer=new ResizeObserver(resize);observer.observe(ui.experience);document.addEventListener('visibilitychange',()=>{if(document.hidden){if(frame)cancelAnimationFrame(frame);frame=0;}else{lastTime=0;wake();}});addEventListener('pagehide',e=>{if(e.persisted)return;if(frame)cancelAnimationFrame(frame);observer.disconnect();world?.dispose();},{once:true});init().catch(fallback);
+const observer=new ResizeObserver(resize);observer.observe(ui.experience);document.addEventListener('visibilitychange',()=>{if(document.hidden){entry?.pause();if(frame)cancelAnimationFrame(frame);frame=0;}else{lastTime=0;wake();}});addEventListener('pagehide',e=>{if(e.persisted)return;if(frame)cancelAnimationFrame(frame);observer.disconnect();entry?.dispose();world?.dispose();},{once:true});init().catch(fallback);

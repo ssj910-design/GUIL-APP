@@ -500,7 +500,7 @@ export async function createWorld(host,onAction,options={}){
  function interpolate(keys,u,field){let i=0;while(i<keys.length-2&&u>keys[i+1].u)i++;const a=keys[i],b=keys[i+1],p=keys[Math.max(0,i-1)],n=keys[Math.min(keys.length-1,i+2)];const t=clamp((u-a.u)/(b.u-a.u)),dt=b.u-a.u;
   return a[field].map((v,j)=>{const d0=(a[field][j]-p[field][j])/Math.max(.01,a.u-p.u),d1=(b[field][j]-a[field][j])/dt,d2=(n[field][j]-b[field][j])/Math.max(.01,n.u-b.u);const tangent=(x,y)=>x*y<=0?0:Math.sign(x)*Math.min(Math.abs((x+y)/2),3*Math.min(Math.abs(x),Math.abs(y)));const m0=tangent(d0,d1)*dt,m1=tangent(d1,d2)*dt;return(2*t*t*t-3*t*t+1)*v+(t*t*t-2*t*t+t)*m0+(-2*t*t*t+3*t*t)*b[field][j]+(t*t*t-t*t)*m1;});
  }
- function update(u,peek,door,reduced){
+ function update(u,peek,door,reduced,draw=true){
   const interiorFov=2*T.MathUtils.radToDeg(Math.atan(Math.tan(T.MathUtils.degToRad(25))*Math.max(1,1.02/camera.aspect)*CABIN_HEIGHT_SCALE/buildingScale.z));
   const eyeY=18+1.9*CABIN_HEIGHT_SCALE;
   const poses=[
@@ -527,7 +527,8 @@ export async function createWorld(host,onAction,options={}){
  const interiorLight=phase(u,.18,.85);ambient.intensity=mix(.58,1.0,interiorLight);key.intensity=mix(1.05,1.85,interiorLight);upperLight.intensity=mix(19,30,interiorLight);
   const rise=phase(u,.92,2.12);cabin.position.y=mix(5,18,rise);weight.position.y=31-(cabin.position.y-5);
   const cable=Math.max(.1,36.9-(cabin.position.y+4.45*CABIN_HEIGHT_SCALE));ropes.scale.y=cable;ropes.position.y=cabin.position.y+4.45*CABIN_HEIGHT_SCALE+cable*.5;
-  const roofOpacity=1-phase(u,1.48,2.04)*(1-phase(u,2.32,2.58));
+  const roofFade=phase(u,1.48,2.04);
+  const roofOpacity=1-(options.shortEntry?phase(roofFade,.36,.82):roofFade)*(1-phase(u,2.32,2.58));
   roofKey.intensity=38*roofOpacity;
   for(const mat of roofMaterials.values()){
    const fading=roofOpacity<.999;if(mat.transparent!==fading){mat.transparent=fading;mat.depthWrite=!fading;mat.needsUpdate=true;}mat.opacity=roofOpacity;
@@ -535,7 +536,8 @@ export async function createWorld(host,onAction,options={}){
   // Rails and walls stay in the same world; the camera physically passes their foreground edges.
   leafLeft.position.x=-(right-left)*.51*door;leafRight.position.x=(right-left)*.51*door;
   closureEdges.visible=fromBuilding(p).z<7.65;frontClosure.visible=(refinedWalls||fromBuilding(p).z<7.65)&&u<2.3;backWall.visible=u<2.3;landingDoors.visible=u<2.3;canControl=u>2.3&&u<2.88;renderer.domElement.style.pointerEvents=u>.6?'auto':'none';
-  renderer.render(scene,camera);
+  if(draw)renderer.render(scene,camera);
+  else if(canControl)cabin.updateWorldMatrix(true,true);
   const hotspot=openingWorld[0].clone().add(openingWorld[2]).multiplyScalar(.5).project(camera);
   const projected=openingWorld.map(p=>p.clone().project(camera));
   return {hotspot:{x:(hotspot.x*.5+.5)*w,y:(-.5*hotspot.y+.5)*h},hoverBox:{left:Math.min(...projected.map(p=>(p.x*.5+.5)*w)),right:Math.max(...projected.map(p=>(p.x*.5+.5)*w)),top:Math.min(...projected.map(p=>(-.5*p.y+.5)*h)),bottom:Math.max(...projected.map(p=>(-.5*p.y+.5)*h))},camera:p,carY:cabin.position.y,roofOpacity};
