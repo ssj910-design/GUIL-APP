@@ -13,6 +13,7 @@ import { mapDutySchedule } from "@/lib/mappers";
 import { notify } from "@/lib/push";
 import { TODAY_STR, DUTY_KINDS } from "@/lib/constants";
 import { inputCls } from "@/app/components/admin/adminShared";
+import { useHolidays } from "@/app/hooks/useHolidays";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const KIND_TEXT = { 숙직: "text-blue-700", 당직: "text-emerald-700", 정상근무: "text-violet-500" };
@@ -30,6 +31,7 @@ function groupsOf(mode) {
 
 export function DutyGenerateWidget({ schedules, onSchedulesChange, onEngineersChange }) {
   const { engineers, profiles } = useContext(AuthContext);
+  const { days: HOLIDAY } = useHolidays();
   const [genYm, setGenYm] = useState(TODAY_STR.slice(0, 7)); // 근무표 생성 대상 월 (YYYY-MM)
   const [genMode, setGenMode] = useState("주5일");
   const [generating, setGenerating] = useState(false);
@@ -81,7 +83,9 @@ export function DutyGenerateWidget({ schedules, onSchedulesChange, onEngineersCh
 
   // 그 달의 몇 번째 금요일인지로 정상근무 자동배정 여부를 정한다 — 1·3·5번째 금요일만 순번을
   // 뽑아 자동배정하고, 2·4번째 금요일은 칸을 아예 안 만들어 관리자가 직접(수동) 채우게 한다.
+  // 공휴일인 금요일은 정상근무자가 없다.
   function fridayAutoAssignsNormalWork(iso) {
+    if (HOLIDAY[iso]) return false;
     const day = Number(iso.slice(8));
     const fridayIndex = Math.ceil(day / 7); // 그 달 몇 번째 금요일인지(1부터)
     return fridayIndex % 2 === 1;
@@ -249,7 +253,7 @@ export function DutyGenerateWidget({ schedules, onSchedulesChange, onEngineersCh
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [genYm, genMode, engineers, profiles, schedules, manualOverrides, startOverrides]);
+  }, [genYm, genMode, engineers, profiles, schedules, manualOverrides, startOverrides, HOLIDAY]);
 
   function shiftGenMonth(delta) {
     const [gy, gm] = genYm.split("-").map(Number);
