@@ -738,8 +738,6 @@ export function HomeTab({ attendances = [], dutySchedules = [], pendingNight, on
   const listSource = role === "admin"
     ? [...activeMine].sort((a, b) => adminRank(a) - adminRank(b))
     : [...activeMine].sort(byDistance);
-  const [showAllFailures, setShowAllFailures] = useState(false);
-  const shownFailures = showAllFailures ? listSource : listSource.slice(0, 5);
 
   return (
     <div className="flex-1 overflow-y-auto pb-4 relative">
@@ -777,7 +775,7 @@ export function HomeTab({ attendances = [], dutySchedules = [], pendingNight, on
               <p className="text-xs text-slate-400 text-center">{role === "admin" ? "배정 대기 중인 고장이 없습니다" : "진행 중인 고장이 없습니다"}</p>
             </div>
           ) : (
-            shownFailures.map((f) => (
+            listSource.map((f) => (
               <FailureMiniCard
                 key={f.id}
                 f={f}
@@ -791,14 +789,6 @@ export function HomeTab({ attendances = [], dutySchedules = [], pendingNight, on
                 onAssignOpen={setAssignTarget}
               />
             ))
-          )}
-          {listSource.length > 5 && (
-            <button
-              onClick={() => setShowAllFailures(!showAllFailures)}
-              className="w-full text-center text-xs font-bold text-blue-700 bg-white border border-slate-200 rounded-xl py-2.5"
-            >
-              {showAllFailures ? "접기" : `전체 ${listSource.length}건 보기`}
-            </button>
           )}
         </div>
       </div>
