@@ -5,7 +5,7 @@
 // 하단시트/채팅형 UI 대신 가운데 정렬된 카드 목록 + 작성창 상단 고정 + 상세는
 // 중앙 모달(adminShared의 Modal)로 — PC 게시판에 맞는 레이아웃.
 // 작성자는 실제 로그인한 관리자 이름(AdminAuthContext)을 쓴다 — "관리자"로 뭉뚱그리지 않는다.
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, useMemo, useDeferredValue } from "react";
 import { Image as ImageIcon, Pin, ThumbsUp, MessageCircle, Trash2, X, Send, Search, MoreVertical, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { notify } from "@/lib/push";
@@ -15,6 +15,7 @@ import { confirmAsync } from "@/app/components/ConfirmHost";
 import { profileIdByName } from "@/lib/utils";
 import { PhotoLightboxPane, FileAttachmentCard, VideoThumb } from "@/app/components/ui";
 import { usePhotoLightboxGestures } from "@/app/hooks/usePhotoLightboxGestures";
+import { useMoreOnScroll } from "@/app/hooks/useMoreOnScroll";
 
 // 작성자 이름 첫 글자로 아바타 원을 만든다 — 네이버밴드처럼 글마다 시각적 기준점을 준다.
 function Avatar({ name, small }) {
@@ -401,8 +402,18 @@ export default function RoomAdmin({ data, setData, focusId, onFocusHandled }) {
   const feed = data.feed ?? [];
   // title 컬럼은 마이그레이션 134 실행 전엔 존재하지 않는다 — 있을 때만 써서 그 전엔 글쓰기 자체가 깨지지 않게 한다.
   const titleReady = feed.some((p) => p.title !== undefined);
-  const commentsOf = (id) =>
-    feed.filter((p) => p.replyToId === id).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+  // 댓글은 글별로 한 번만 묶는다 — 글마다 전체 목록을 훑으면 글이 쌓일수록 검색이 느려진다.
+  const commentsByPost = useMemo(() => {
+    const byPost = new Map();
+    for (const p of feed) {
+      if (!p.replyToId) continue;
+      if (!byPost.has(p.replyToId)) byPost.set(p.replyToId, []);
+      byPost.get(p.replyToId).push(p);
+    }
+    for (const list of byPost.values()) list.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    return byPost;
+  }, [feed]);
+  const commentsOf = (id) => commentsByPost.get(id) ?? [];
 
   // 공지는 일반 목록에서 빼서(기사어플과 동일) 상단 핀 박스·공지사항 전체보기에서만 보여준다.
   const allNotices = feed
@@ -410,15 +421,17 @@ export default function RoomAdmin({ data, setData, focusId, onFocusHandled }) {
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const pinnedNotices = allNotices.slice(0, 3);
 
-  const q = search.trim().toLowerCase();
-  const roots = feed
+  // 공지는 위에서 따로 뽑는다. 검색은 과거 글 전체가 대상이고, 화면에는 30개씩만 그린다.
+  const q = useDeferredValue(search).trim().toLowerCase();
+  const roots = useMemo(() => feed
     .filter((p) => !p.replyToId && !p.isNotice)
     .filter((p) => {
       if (!q) return true;
       if ((p.text ?? "").toLowerCase().includes(q) || (p.author ?? "").toLowerCase().includes(q)) return true;
-      return commentsOf(p.id).some((c) => (c.text ?? "").toLowerCase().includes(q) || (c.author ?? "").toLowerCase().includes(q));
+      return (commentsByPost.get(p.id) ?? []).some((c) => (c.text ?? "").toLowerCase().includes(q) || (c.author ?? "").toLowerCase().includes(q));
     })
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)), [feed, commentsByPost, q]);
+  const [limit, moreRef] = useMoreOnScroll(q);
 
   async function sendPost(text, extra = {}) {
     const newPost = {
@@ -624,8 +637,9 @@ export default function RoomAdmin({ data, setData, focusId, onFocusHandled }) {
             {roots.length === 0 ? (
               <p className="text-sm text-slate-400 text-center py-16">등록된 글이 없습니다</p>
             ) : (
-              roots.map((p) => <PostCard key={p.id} {...cardProps(p)} />)
+              roots.slice(0, limit).map((p) => <PostCard key={p.id} {...cardProps(p)} />)
             )}
+            {roots.length > limit && <div ref={moreRef} className="py-4 text-center text-xs text-slate-400">이전 글 불러오는 중…</div>}
           </div>
         </>
       )}

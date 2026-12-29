@@ -1,4 +1,4 @@
-import { useState, useContext, useRef, useEffect } from "react";
+import { useState, useContext, useRef, useEffect, useMemo, useDeferredValue } from "react";
 import { Send, Plus, X, Download, MessageCircle, ThumbsUp, MoreVertical, ChevronLeft, ChevronRight, Pin, Search, Pencil, Loader2 } from "lucide-react";
 import { AuthContext } from "@/app/components/context";
 import { uploadPhoto, downloadPhoto, downloadPhotosAsZip, extOf, isVideoUrl, videoPosterUrl } from "@/lib/photos";
@@ -6,6 +6,7 @@ import { confirmAsync } from "@/app/components/ConfirmHost";
 import { PhotoLightboxPane, FileAttachmentCard, VideoThumb } from "@/app/components/ui";
 import { usePhotoLightboxGestures } from "@/app/hooks/usePhotoLightboxGestures";
 import { useBackHandler } from "@/app/hooks/useBackHandler";
+import { useMoreOnScroll } from "@/app/hooks/useMoreOnScroll";
 
 const isVideo = isVideoUrl;
 const isImageAttachment = (url) => /\.(jpe?g|png|gif|webp|heic|heif|bmp|svg)(\?|$)/i.test(url);
@@ -396,20 +397,31 @@ export function RoomTab({ feed, onSendChat, onToggleLike, onUpdatePost, onDelete
     .filter((p) => p.isNotice && !p.replyToId)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   const pinnedNotices = allNotices.slice(0, 3);
-  const posts = [...feed]
+  const posts = useMemo(() => feed
     .filter((p) => !p.replyToId && !p.isNotice)
-    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-  const commentsOf = (postId) =>
-    feed.filter((p) => p.replyToId === postId).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)), [feed]);
+  // 댓글은 글별로 한 번만 묶는다 — 글마다 전체 목록을 훑으면 글이 쌓일수록 검색이 느려진다.
+  const commentsByPost = useMemo(() => {
+    const byPost = new Map();
+    for (const p of feed) {
+      if (!p.replyToId) continue;
+      if (!byPost.has(p.replyToId)) byPost.set(p.replyToId, []);
+      byPost.get(p.replyToId).push(p);
+    }
+    for (const list of byPost.values()) list.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    return byPost;
+  }, [feed]);
+  const commentsOf = (postId) => commentsByPost.get(postId) ?? [];
 
   // 검색 — 게시자, 글내용, 댓글내용까지 모두 대상
-  const searchQuery = search.trim().toLowerCase();
-  const visiblePosts = posts.filter((p) => {
+  const searchQuery = useDeferredValue(search).trim().toLowerCase();
+  const visiblePosts = useMemo(() => posts.filter((p) => {
     if (!searchQuery) return true;
     if ((p.author ?? "").toLowerCase().includes(searchQuery)) return true;
     if ((p.text ?? "").toLowerCase().includes(searchQuery)) return true;
-    return commentsOf(p.id).some((c) => (c.text ?? "").toLowerCase().includes(searchQuery));
-  });
+    return (commentsByPost.get(p.id) ?? []).some((c) => (c.text ?? "").toLowerCase().includes(searchQuery));
+  }), [posts, commentsByPost, searchQuery]);
+  const [limit, moreRef] = useMoreOnScroll(searchQuery);
 
   async function submitPost() {
     if (!postInput.trim() && pendingPhotos.length === 0) return;
@@ -846,7 +858,7 @@ export function RoomTab({ feed, onSendChat, onToggleLike, onUpdatePost, onDelete
             className="w-full border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-sm focus:outline-none"
             placeholder="게시자·글내용·댓글로 검색"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); if (listScrollRef.current) listScrollRef.current.scrollTop = 0; }}
           />
         </div>
       </div>
@@ -874,7 +886,7 @@ export function RoomTab({ feed, onSendChat, onToggleLike, onUpdatePost, onDelete
 
         {/* 게시글 목록 — 누르면 상세화면(첨부파일처럼)으로 진입 */}
         <div className="px-4 divide-y divide-slate-100">
-          {visiblePosts.map((p) => {
+          {visiblePosts.slice(0, limit).map((p) => {
             const likes = p.reactions?.["👍"] ?? [];
             const liked = likes.includes(CURRENT_ENGINEER);
             const commentCount = commentsOf(p.id).length;
@@ -903,6 +915,7 @@ export function RoomTab({ feed, onSendChat, onToggleLike, onUpdatePost, onDelete
             );
           })}
         </div>
+        {visiblePosts.length > limit && <div ref={moreRef} className="py-4 text-center text-[11px] text-slate-400">이전 글 불러오는 중…</div>}
         {posts.length === 0 && <p className="text-xs text-slate-400 text-center py-10">아직 게시글이 없습니다. 첫 소식을 올려보세요!</p>}
         {posts.length > 0 && visiblePosts.length === 0 && <p className="text-xs text-slate-400 text-center py-10">검색 결과가 없습니다</p>}
       </div>
