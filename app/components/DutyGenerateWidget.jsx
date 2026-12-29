@@ -81,14 +81,16 @@ export function DutyGenerateWidget({ schedules, onSchedulesChange, onEngineersCh
     return cursors;
   }
 
-  // 그 달의 몇 번째 금요일인지로 정상근무 자동배정 여부를 정한다 — 1·3·5번째 금요일만 순번을
-  // 뽑아 자동배정하고, 2·4번째 금요일은 칸을 아예 안 만들어 관리자가 직접(수동) 채우게 한다.
-  // 공휴일인 금요일은 정상근무자가 없다.
+  // 정상근무는 격주 금요일만 자동배정한다 — 그 달의 '공휴일이 아닌' 금요일을 세어 1·3·5번째에
+  // 순번을 뽑고, 2·4번째는 칸을 안 만들어 관리자가 직접 채운다. 공휴일 금요일은 정상근무자가 없고
+  // 차례가 다음 금요일로 넘어간다(1일이 공휴일이면 8일이 첫 번째).
   function fridayAutoAssignsNormalWork(iso) {
     if (HOLIDAY[iso]) return false;
-    const day = Number(iso.slice(8));
-    const fridayIndex = Math.ceil(day / 7); // 그 달 몇 번째 금요일인지(1부터)
-    return fridayIndex % 2 === 1;
+    let nth = 0;
+    for (let d = Number(iso.slice(8)); d > 0; d -= 7) {
+      if (!HOLIDAY[`${iso.slice(0, 8)}${String(d).padStart(2, "0")}`]) nth++;
+    }
+    return nth % 2 === 1;
   }
 
   async function generate(ym, mode = "주5일") {
